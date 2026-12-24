@@ -94,7 +94,7 @@ inline Buf renderJuno (const std::vector<VoiceSpec>& voices, double t0, size_t n
     size_t written = 0; size_t rendered = 0;
     while (written < n)
     {
-        const size_t m = chunk; mono.assign (m * kOs, 0.0f);
+        pollCancel(); const size_t m = chunk; mono.assign (m * kOs, 0.0f);
         const double tc = t0 + rendered / fs;
         for (size_t vi = 0; vi < voices.size(); ++vi)
         {

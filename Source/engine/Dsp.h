@@ -1,6 +1,7 @@
 // Brave New Worlds - building blocks. Plain C++17, no framework, so the tools and the plugin share it.
 #pragma once
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -10,6 +11,12 @@
 namespace bnw
 {
 constexpr double kPi = 3.14159265358979323846;
+
+/** A render can be abandoned part-way (a knob has moved on): the worker sets this flag and the engine
+    throws at its next check. Tools that never set it are unaffected. */
+struct Cancelled {};
+inline const std::atomic<bool>*& cancelFlag() { static thread_local const std::atomic<bool>* f = nullptr; return f; }
+inline void pollCancel() { if (auto* f = cancelFlag()) if (f->load (std::memory_order_relaxed)) throw Cancelled(); }
 
 struct Buf
 {
@@ -114,7 +121,7 @@ inline const std::vector<float>& osKernel()
         for (int i = 0; i < N; ++i)
         {
             const double x = i - (N - 1) / 2.0, r = 2.0 * i / (N - 1) - 1.0;
-            const double sinc = x == 0 ? 2 * fc : std::sin (2 * kPi * fc * x) / (kPi * x);
+            const double sinc = std::abs (x) < 1e-12 ? 2 * fc : std::sin (2 * kPi * fc * x) / (kPi * x);
             d[(size_t) i] = sinc * i0 (beta * std::sqrt (std::max (0.0, 1 - r * r))) / i0 (beta); sum += d[(size_t) i];
         }
         std::vector<float> f ((size_t) N); for (int i = 0; i < N; ++i) f[(size_t) i] = (float) (d[(size_t) i] / sum);
@@ -160,7 +167,7 @@ inline void saturate8 (Buf& b, float drive)
         const size_t chunk = 16384, pad = 64; std::vector<float> out (ch->size());
         for (size_t s = 0; s < ch->size(); s += chunk)
         {
-            const size_t a = s > pad ? s - pad : 0, e = std::min (ch->size(), s + chunk + pad);
+            pollCancel(); const size_t a = s > pad ? s - pad : 0, e = std::min (ch->size(), s + chunk + pad);
             auto up = interpolate8 (std::vector<float> (ch->begin() + (long) a, ch->begin() + (long) e));
             for (auto& v : up) { const float x = v * drive; v = (fastTanh (x + 0.06f) - fastTanh (0.06f)) / drive; }
             const auto dn = decimate8 (up);

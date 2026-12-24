@@ -1,0 +1,164 @@
+name: Build Brave New Worlds (Mac AU + VST3)
+
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['README.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    # Universal either way (one architecture is cross-compiled); the checks test the runner's own slice. The same
+    # build is asked of three of GitHub's Mac pools and the release takes whichever finishes.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (universal arm64 + x86_64, macOS 11+)
+        run: |
+          set -o pipefail
+          cmake -B build -DCMAKE_BUILD_TYPE=Release 2>&1 | tee configure.log
+
+      - name: Build
+        run: |
+          set -o pipefail
+          cmake --build build --config Release --target BraveNewWorlds_AU BraveNewWorlds_VST3 -j 4 2>&1 | tee build.log
+
+      - name: Sign (ad hoc) and package
+        run: |
+          set -e
+          VERSION=$(sed -n 's/^project(BraveNewWorlds VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          ART="build/BraveNewWorlds_artefacts/Release"
+          AU="$ART/AU/Brave New Worlds.component"
+          VST3="$ART/VST3/Brave New Worlds.vst3"
+          codesign --force --deep --sign - "$AU"
+          codesign --force --deep --sign - "$VST3"
+          lipo -info "$AU/Contents/MacOS/Brave New Worlds" | tee lipo.log
+          lipo -info "$VST3/Contents/MacOS/Brave New Worlds" | tee -a lipo.log
+          mkdir -p "dist/Brave New Worlds"
+          cp -R "$AU" "$VST3" "dist/Brave New Worlds/"
+          cp README.md "dist/Brave New Worlds/READ ME.md"
+          cd dist && ditto -c -k --sequesterRsrc --keepParent "Brave New Worlds" "BraveNewWorlds-v${VERSION}-mac.zip"
+
+      - name: Validate the AU (auval)
+        continue-on-error: true
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "build/BraveNewWorlds_artefacts/Release/AU/Brave New Worlds.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 3
+          auval -v aufx BnWd SqAu 2>&1 | tee auval.log | tail -40
+
+      - name: Validate the VST3 (pluginval)
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          curl -sL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip -d pluginval
+          pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 8 --validate-in-process \
+            --validate "$PWD/build/BraveNewWorlds_artefacts/Release/VST3/Brave New Worlds.vst3" 2>&1 | tee pluginval.log | tail -20
+
+      # Works the faceplate the way a user would, then lets a user in a hurry loose on it, on a real Mac.
+      # Built separately (native arch only), after packaging, so the shipped plug-ins are untouched.
+      - name: Faceplate, stress and engine checks
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          cmake -B build-snap -DCMAKE_BUILD_TYPE=Release -DBNW_BUILD_TOOLS=ON -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
+                -DBNW_JUCE_PATH="$PWD/build/_deps/juce-src" > snapshot-configure.log 2>&1
+          cmake --build build-snap --target BNWSnapshot BNWStress engine_checks -j 4 2>&1 | tee snapshot-build.log | tail -5
+          "build-snap/BNWSnapshot_artefacts/Release/BNWSnapshot" "$PWD/snap" 2>&1 | tee mac-snapshot.log
+          "build-snap/BNWStress_artefacts/Release/BNWStress" 40 3 2>&1 | tee mac-stress.log
+          build-snap/engine_checks 2>&1 | tee mac-engine.log
+
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p out
+          cp dist/BraveNewWorlds-*-mac.zip lipo.log out/ 2>/dev/null || true
+          for f in auval pluginval mac-snapshot mac-stress mac-engine; do cp $f.log "out/$f-${{ matrix.os }}.log" 2>/dev/null || true; done
+          for f in snap/*.png; do [ -f "$f" ] && cp "$f" "out/mac-$(basename "$f")"; done; true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-${{ matrix.os }}
+          path: out/
+
+      - name: Publish logs on failure
+        if: failure()
+        run: |
+          mkdir -p /tmp/logs && cp *.log /tmp/logs/ 2>/dev/null || true
+          echo "${GITHUB_SHA}" > /tmp/logs/COMMIT
+          cd /tmp/logs
+          git init -q && git checkout -q -b build-logs-${{ matrix.os }}
+          git add -A
+          git -c user.name="build bot" -c user.email="build-bot@users.noreply.github.com" commit -q -m "mac build logs for ${GITHUB_SHA} (${{ matrix.os }})"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" build-logs-${{ matrix.os }}
+
+  publish:
+    needs: mac
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: CMakeLists.txt
+          sparse-checkout-cone-mode: false
+
+      - name: Release tag from the project version
+        id: ver
+        run: |
+          VERSION=$(sed -n 's/^project(BraveNewWorlds VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=build-${VERSION}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+
+      - name: One Mac build for the release (whichever pool finished)
+        run: |
+          mkdir -p art/mac
+          f=$(ls art/mac-*/BraveNewWorlds-*-mac.zip 2>/dev/null | head -1)
+          if [ -n "$f" ]; then cp "$f" art/mac/; echo "Mac build from $f"; else echo "no Mac build"; exit 1; fi
+
+      - name: Publish the build to the 'builds' branch
+        run: |
+          set -e
+          mkdir -p /tmp/out
+          for d in art/mac-*/; do cp "$d"*.log "$d"*.png /tmp/out/ 2>/dev/null || true; done
+          cp art/mac/*.zip /tmp/out/
+          echo "${GITHUB_SHA}" > /tmp/out/COMMIT
+          cd /tmp/out
+          git init -q && git checkout -q -b builds
+          git add -A
+          git -c user.name="build bot" -c user.email="build-bot@users.noreply.github.com" commit -q -m "build of ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" builds
+
+      - name: Release
+        # a commit message containing [no release] still builds and updates 'builds', but makes no release
+        if: ${{ !contains(github.event.head_commit.message, '[no release]') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: Brave New Worlds ${{ steps.ver.outputs.version }} (Mac, ${{ steps.ver.outputs.tag }})
+          target_commitish: ${{ github.sha }}
+          files: art/mac/BraveNewWorlds-*-mac.zip
+          body: |
+            Mac: AU + VST3, universal (Apple Silicon and Intel), macOS 11 or later. Ad-hoc signed for personal use.
+            Install steps are in READ ME.md inside the zip.

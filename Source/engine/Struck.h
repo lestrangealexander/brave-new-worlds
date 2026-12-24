@@ -18,7 +18,7 @@ inline Buf renderStruck (const std::vector<Strike>& hits, Struck kind, double t0
         for (long i = 0; i < len; ++i) { e *= k; e2 *= k; const double g = (1 - e) * (1 - e2), v = x * g; const long o = a + i; if (o >= (long) n) break; if (o >= 0) { out.l[(size_t) o] += (float) (v * pl); out.r[(size_t) o] += (float) (v * pr); } const double nx = x * cr + y * ci; y = y * cr - x * ci; x = nx; } };
     for (const auto& h : hits)
     {
-        const double f = midiHz (h.midi + (cents + rng.range (-2.0f, 2.0f)) / 100.0), v = h.vel, p = h.pan + 0.012 * (h.midi - 64);
+        pollCancel(); const double f = midiHz (h.midi + (cents + rng.range (-2.0f, 2.0f)) / 100.0), v = h.vel, p = h.pan + 0.012 * (h.midi - 64);
         if (kind == Struck::marimba)
         {
             // Rosewood bar tuned 1 : 4 : 10 the way makers do, over a tube that holds the fundamental.
@@ -70,6 +70,7 @@ inline Buf marimbaDrone (const std::vector<DroneNote>& notes, std::function<doub
         std::vector<double> ta (tones.size(), 0.0), ba (bands.size(), 0.0); double za = 0; bool cold = true;
         for (size_t c = 0; c < n; c += hop)
         {
+            if (c % 8192 == 0) pollCancel();
             const double t = t0 + (c + hop) / fs, lv = amp (t) * nt.level * (0.86 + 0.14 * body.at (t)), op = open (t); if (lv < 1e-5 && cold) continue; cold = lv < 1e-5;
             std::vector<double> dta (tones.size()), dba (bands.size()), dw (tones.size());
             for (size_t k = 0; k < tones.size(); ++k) { auto& q = tones[k]; const double tgt = lv * q.a * (q.top ? lerp (0.30, 1.15, op) : 1) * (1 + 0.28 * q.lev.at (t)); dta[k] = (tgt - ta[k]) / hop; dw[k] = 2 * kPi * f * q.ratio * std::pow (2.0, 2.5 * q.dr.at (t) / 1200) / fs; }

@@ -25,7 +25,7 @@ inline Buf smear (const Buf& src, double t0, size_t n, double fs, const SmearSpe
     const double bin = fs / N;
     for (long c = -(long) N; c < (long) n; c += hop)
     {
-        const double t = t0 + (c + N / 2) / fs; const float level = sp.amp (t); if (level < 1e-5f) continue;
+        pollCancel(); const double t = t0 + (c + N / 2) / fs; const float level = sp.amp (t); if (level < 1e-5f) continue;
         const long s0 = (long) (sp.pos (t) * fs) - N / 2;
         for (int i = 0; i < N; ++i)
         {
@@ -89,7 +89,7 @@ inline Buf tunedNoise (const Buf& clip, double t0, size_t n, double fs, const No
     Buf out (n); std::vector<std::complex<float>> xl ((size_t) N), xr ((size_t) N);
     for (long c = -(long) N; c < (long) n; c += hop)
     {
-        const double t = t0 + (c + N / 2) / fs; const float level = sp.amp (t); if (level < 1e-5f) continue; const double fc = sp.centre (t); double e = 0;
+        pollCancel(); const double t = t0 + (c + N / 2) / fs; const float level = sp.amp (t); if (level < 1e-5f) continue; const double fc = sp.centre (t); double e = 0;
         for (int k = 1; k < N / 2; ++k)
         {
             const double o = std::log2 (k * bin / fc) / sp.widthOct; const float band = (float) std::exp (-0.5 * o * o), m = shape[(size_t) k] * band;
@@ -120,6 +120,7 @@ inline Buf reverb (const Buf& in, double fs, double t60, double dampHz, double p
     const size_t n = in.size(), pd = (size_t) (predelay * fs); Buf out (n); std::array<double, M> off {}, doff {};
     for (size_t i = 0; i < n; ++i)
     {
+        if (i % 8192 == 0) pollCancel();
         if (i % 64 == 0) for (int k = 0; k < M; ++k) { const double tgt = ln[(size_t) k].wd.at ((i + 64) / fs) * 0.0006 * fs * mod; if (i == 0) off[(size_t) k] = tgt; doff[(size_t) k] = (tgt - off[(size_t) k]) / 64; }
         float a = i >= pd ? in.l[i - pd] : 0, b = i >= pd ? in.r[i - pd] : 0;
         for (auto& q : ap[0]) a = q.run (a); for (auto& q : ap[1]) b = q.run (b);
