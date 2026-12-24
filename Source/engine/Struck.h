@@ -1,4 +1,4 @@
-// Brave New Worlds - soft marimba and harp. Each note is a handful of ringing modes (decaying sines),
+// Texture Lab - soft marimba and harp. Each note is a handful of ringing modes (decaying sines),
 // so there is nothing to alias, and hardness comes from how much of the high modes the touch excites.
 #pragma once
 #include "Dsp.h"

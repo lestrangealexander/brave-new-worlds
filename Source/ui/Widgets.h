@@ -1,4 +1,4 @@
-// Brave New Worlds — faceplate controls
+// Texture Lab — faceplate controls
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>

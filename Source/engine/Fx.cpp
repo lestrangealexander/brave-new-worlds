@@ -1,4 +1,4 @@
-// Brave New Worlds - the effects after a card. Everything here is linear except DRIVE, which runs at 8x.
+// Texture Lab - the effects after a card. Everything here is linear except DRIVE, which runs at 8x.
 #include "Fx.h"
 #include <array>
 

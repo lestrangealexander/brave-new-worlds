@@ -1,4 +1,4 @@
-// Brave New Worlds - renders cards on background threads, most wanted first, dropping work that has gone out of date.
+// Texture Lab - renders cards on background threads, most wanted first, dropping work that has gone out of date.
 #pragma once
 
 #include "Session.h"

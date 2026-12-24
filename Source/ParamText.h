@@ -1,4 +1,4 @@
-// Brave New Worlds — reading typed-in values ("4k", "-3 dB", "50 %", "off")
+// Texture Lab — reading typed-in values ("4k", "-3 dB", "50 %", "off")
 #pragma once
 
 #include <juce_core/juce_core.h>

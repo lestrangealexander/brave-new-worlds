@@ -1,4 +1,4 @@
-// Brave New Worlds — faceplate controls
+// Texture Lab — faceplate controls
 #include "Widgets.h"
 
 namespace bnw::ui

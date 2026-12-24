@@ -1,4 +1,4 @@
-// Brave New Worlds - the synth: one Juno-60 style voice per note, then the stereo BBD chorus.
+// Texture Lab - the synth: one Juno-60 style voice per note, then the stereo BBD chorus.
 //
 // Per voice: saw + variable pulse + square sub from one oscillator, a 4-pole OTA low-pass with a
 // saturating stage in every pole, and a VCA. All voices share one high-pass and one chorus, as the
@@ -54,13 +54,17 @@ struct WaveTable
     }
 };
 
-struct NoteCtl { double hz = 220; float amp = 0; float cut = 800; float pw = 0.5f; const WaveTable* wt = nullptr; const WaveTable* next = nullptr; float pos = 0, blend = 0; }; // blend: how far wt has melted into next
+struct NoteCtl { double hz = 220; float amp = 0; float cut = 800; float pw = 0.5f; const WaveTable* wt = nullptr; const WaveTable* next = nullptr; float pos = 0, blend = 0; float warp = 0; }; // blend: how far wt has melted into next; warp: see VoiceSpec::Warp
 
 struct VoiceSpec
 {
     std::function<NoteCtl (double)> ctl; // time in seconds -> what the voice is doing
     float saw = 1, pulse = 0, sub = 0.3f, res = 0.1f, table = 0;
     uint64_t seed = 1;
+    /** sync: the clip's cycle runs `warp` times faster but is pulled back to its start at every cycle of the note,
+        with a short melt instead of a snap, so there's the sound of sync without its hard edge.
+        bend: the clip's lowest harmonics push its own phase back and forth by `warp` of a cycle, `ratio` times a cycle. */
+    enum Warp { none, sync, bend } warping = none; double ratio = 1;
 };
 
 struct JunoSetup { int chorus = 1; double hpf = 70; float hiss = 1.0f; float drive = 1.0f; };
@@ -81,7 +85,7 @@ inline Buf renderJuno (const std::vector<VoiceSpec>& voices, double t0, size_t n
     Buf out (n);
     // chunked: 8x buffers stay small however long the texture is
     const size_t chunk = 8192, pad = 64;
-    struct State { double ph, subPh; float s[4] { 0, 0, 0, 0 }; float last = 0; Biquad in1, in2; };
+    struct State { double ph, subPh, modPh = 0; float s[4] { 0, 0, 0, 0 }; float last = 0; Biquad in1, in2; };
     std::vector<State> st; for (auto& v : voices) { Rng g (v.seed); State s; s.in1.lowpass (24000, 0.541, fs8); s.in2.lowpass (24000, 1.307, fs8); s.ph = g.u(); s.subPh = g.u() < 0.5f ? s.ph * 0.5 : s.ph * 0.5 + 0.5; st.push_back (s); }
     const size_t dl = 1u << 12; std::vector<float> delay (dl, 0.0f); size_t w = 0; // 4096 samples at 8x covers the longest sweep
     while ((double) delay.size() < 0.0062 * fs8) delay.resize (delay.size() * 2, 0.0f);
@@ -110,7 +114,7 @@ inline Buf renderJuno (const std::vector<VoiceSpec>& voices, double t0, size_t n
                 // four poles in a row are already 12 dB down at the pole frequency, so it sits above the named cutoff
                 const float g0 = 1.0f - std::exp ((float) (-2 * kPi * std::min (1.45f * a.cut, 18000.0f) / fs8)), g1 = 1.0f - std::exp ((float) (-2 * kPi * std::min (1.45f * b.cut, 18000.0f) / fs8));
                 float gg = g0; const float dgg = (g1 - g0) * inv; float pw = a.pw; const float dpw = (b.pw - a.pw) * inv;
-                const NoteCtl& tb = a.next ? a : b; const WaveTable* wa = tb.wt; const WaveTable* wb = tb.next; float mixw = a.next ? a.blend : 0; const float dmix = ((b.next ? b.blend : a.next ? 1.0f : 0.0f) - mixw) * inv; const int ma = WaveTable::mipFor (std::max (a.hz, b.hz)); float pos = a.pos; const float dpos = (b.pos - a.pos) * inv; float* o = mono.data() + c * kOs; const float fb = v.res * 4.0f;
+                const NoteCtl& tb = a.next ? a : b; const WaveTable* wa = tb.wt; const WaveTable* wb = tb.next; float mixw = a.next ? a.blend : 0; const float dmix = ((b.next ? b.blend : a.next ? 1.0f : 0.0f) - mixw) * inv; const int ma = WaveTable::mipFor (std::max (a.hz, b.hz)); float pos = a.pos; const float dpos = (b.pos - a.pos) * inv; float warp = a.warp; const float dwarp = (b.warp - a.warp) * inv; const int ms = v.warping == VoiceSpec::sync ? WaveTable::mipFor (std::max (a.hz, b.hz) * std::max (1.0f, std::max (a.warp, b.warp))) : std::max (ma, 6); float* o = mono.data() + c * kOs; const float fb = v.res * 4.0f;
                 for (int i = 0; i < len; ++i)
                 {
                     float x = 0;
@@ -125,7 +129,14 @@ inline Buf renderJuno (const std::vector<VoiceSpec>& voices, double t0, size_t n
                         double p2 = s.subPh + 0.5; if (p2 >= 1) p2 -= 1;
                         x += v.sub * ((s.subPh < 0.5 ? 1.0f : -1.0f) + polyBlep (s.subPh, dt * 0.5) - polyBlep (p2, dt * 0.5));
                     }
-                    if (v.table > 0 && wa != nullptr) { float t = wa->read (ma, pos, s.ph); if (wb != nullptr) { t = t * (1 - mixw) + wb->read (ma, pos, s.ph) * mixw; mixw += dmix; } x += v.table * 1.6f * t; pos += dpos; }
+                    if (v.warping != VoiceSpec::none && wa != nullptr)
+                    {
+                        const auto rd = [&] (int m, double p) { p -= std::floor (p); const float t = wa->read (m, pos, p); return wb != nullptr ? t * (1 - mixw) + wb->read (m, pos, p) * mixw : t; }; float t;
+                        if (v.warping == VoiceSpec::sync) { t = rd (ms, s.ph * warp); const double join = s.ph - 0.86; if (join > 0) { const float f = (float) smooth (join / 0.14); t = t * (1 - f) + rd (ms, (s.ph - 1) * warp) * f; } }
+                        else { t = rd (ms, s.ph + warp * rd (7, s.modPh)); s.modPh += dt * v.ratio; s.modPh -= std::floor (s.modPh); }
+                        x += v.table * 1.6f * t; pos += dpos; warp += dwarp; if (wb != nullptr) mixw += dmix;
+                    }
+                    else if (v.table > 0 && wa != nullptr) { float t = wa->read (ma, pos, s.ph); if (wb != nullptr) { t = t * (1 - mixw) + wb->read (ma, pos, s.ph) * mixw; mixw += dmix; } x += v.table * 1.6f * t; pos += dpos; }
                     // nothing above hearing reaches the saturating stages, or they would fold it back down
                     x = s.in2.run (s.in1.run (x));
                     // OTA ladder; the half-sample average keeps the resonance in tune

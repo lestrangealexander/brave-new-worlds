@@ -1,4 +1,4 @@
-// Brave New Worlds - the effects after a card: drive, filter, phaser, chorus, delay, reverb.
+// Texture Lab - the effects after a card: drive, filter, phaser, chorus, delay, reverb.
 // The same code runs live under the knobs and offline when a card is saved, so the file is what you heard.
 #pragma once
 #include "Dsp.h"

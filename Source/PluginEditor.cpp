@@ -1,4 +1,4 @@
-// Brave New Worlds - editor
+// Texture Lab - editor
 #include "PluginEditor.h"
 
 using namespace bnw::ui;
@@ -11,10 +11,10 @@ bool looksLikeAudio (const juce::String& path) { return juce::String (kAudioType
 }
 
 //==============================================================================
-class BraveNewWorldsEditor::Faceplate final : public juce::Component, public juce::FileDragAndDropTarget
+class TextureLabEditor::Faceplate final : public juce::Component, public juce::FileDragAndDropTarget
 {
 public:
-    explicit Faceplate (BraveNewWorldsProcessor& p) : panel (p), wheel (p, panel), proc (p)
+    explicit Faceplate (TextureLabProcessor& p) : panel (p), wheel (p, panel), proc (p)
     {
         addMouseListener (&clickAway, true);
         logo = pegasus (col::white);
@@ -52,7 +52,7 @@ public:
         g.fillAll (col::salmon); g.setColour (col::yellow); g.fillRect (0, 0, kWidth, 42); g.setColour (col::white); g.fillRoundedRectangle (680, 9, 56, 24, 12); g.fillRoundedRectangle (752, 9, 230, 24, 12); g.setColour (col::ink.withAlpha (0.3f)); g.fillRoundedRectangle (899.2f, 14, 1.5f, 14, 0.75f);
         drawText (g, "HOST BPM", 596, 25.7f, font (Weight::SemiBold, 13, 1.6f), col::ink, Anchor::Start); const double b = proc.bpm(); drawText (g, std::abs (b - std::round (b)) < 0.05 ? juce::String (juce::roundToInt (b)) : juce::String (b, 1), 708, 25.7f, font (Weight::Bold, 13, 0.6f), col::ink);
         if (logo != nullptr) logo->drawWithin (g, { 26, 56, 64, 65 }, juce::RectanglePlacement::centred, 1.0f);
-        drawText (g, "BRAVE NEW WORLDS", 104, 85, font (Weight::Bold, 27, 2.6f), col::white, Anchor::Start); drawText (g, "Sound Aquarium Recording", 105, 110, font (Weight::Medium, 15.5f, 0.3f), col::white, Anchor::Start);
+        drawText (g, "TEXTURE LAB", 104, 85, font (Weight::Bold, 27, 2.6f), col::white, Anchor::Start); drawText (g, "Sound Aquarium Recording", 105, 110, font (Weight::Medium, 15.5f, 0.3f), col::white, Anchor::Start);
         const auto small = font (Weight::Bold, 11, 1.8f); drawText (g, "BARS", 28, 434, small, col::ink, Anchor::Start); drawText (g, "END", 316, 434, small, col::ink, Anchor::Start); drawText (g, "SOUNDS", 561, 434, small, col::ink, Anchor::Start);
         const auto ends = font (Weight::SemiBold, 15); drawText (g, "0", 605, 349, ends, col::ink); drawText (g, "11", 751, 349, ends, col::ink);
     }
@@ -68,7 +68,7 @@ public:
     }
 
     PillButton bypass { "BYPASS" }; ZoneButton menuZone { "MENU", true, true }, saveZone { "SAVE", false, false };
-    SegBar modeBar { { "RISER", "TEXTURE" }, 97, 12.0f, 1.6f }, barsBar { { "", "1", "2", "4", "8" }, 42, 14.0f, 0.0f }, endBar { { "CUT", "RING OUT" }, 88, 11.0f, 1.4f }, pageBar { { juce::String::fromUTF8 ("1\xe2\x80\x93" "6"), juce::String::fromUTF8 ("7\xe2\x80\x93" "12") }, 56, 13.0f, 0.0f };
+    SegBar modeBar { { "RISER", "TEXTURE" }, 97, 12.0f, 1.6f }, barsBar { { "", "1", "2", "4", "8" }, 42, 14.0f, 0.0f }, endBar { { "CUT", "RING OUT" }, 88, 11.0f, 1.4f }, pageBar { { juce::String::fromUTF8 ("1\xe2\x80\x93" "6"), juce::String::fromUTF8 ("7\xe2\x80\x93" "12"), "SCAN" }, 56, 13.0f, 0.0f };
     DotButton ag { DotButton::Icon::ag, "AG" }; ActionPill regenerate { "REGENERATE", 13.0f, 2.0f }; ClipPanel panel; NoteWheel wheel; juce::OwnedArray<CardView> cards; Toast toast;
     ParamKnob output { "OUTPUT", 21, 4, true, 46, 11, 1.8f, Weight::SemiBold }, drive { "DRIVE", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, filter { "FILTER", 21, 4, true, 46, 11, 1.8f, Weight::SemiBold }, phaser { "PHASER", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold },
         chorus { "CHORUS", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, reverb { "REVERB", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, delay { "DELAY", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, time { "TIME", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, intensity { "INTENSITY", 80, 8, false, 135, 15, 3.2f }, density { "DENSITY", 80, 8, false, 135, 15, 3.2f };
@@ -84,22 +84,22 @@ private:
         k.slider.onDoubleClick = [this, &k, p] { entry.open (juce::Rectangle<int> (84, 28).withCentre (k.getKnobCentre().toInt()), p->getCurrentValueAsText(), [p] (const juce::String& t) { if (t.trim().isEmpty()) return; p->beginChangeGesture(); p->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, p->getValueForText (t))); p->endChangeGesture(); }); };
     }
 
-    BraveNewWorldsProcessor& proc; std::unique_ptr<juce::Drawable> logo; ValueEntry entry;
+    TextureLabProcessor& proc; std::unique_ptr<juce::Drawable> logo; ValueEntry entry;
     struct ClickAway final : juce::MouseListener { explicit ClickAway (ValueEntry& e) : entry (e) {} void mouseDown (const juce::MouseEvent& e) override { if (entry.isVisible() && e.eventComponent != &entry && ! entry.isParentOf (e.eventComponent)) entry.dismiss (true); } ValueEntry& entry; } clickAway { entry };
     juce::OwnedArray<juce::SliderParameterAttachment> sliders; juce::OwnedArray<juce::AudioProcessorValueTreeState::ButtonAttachment> buttons;
 };
 
 //==============================================================================
-BraveNewWorldsEditor::BraveNewWorldsEditor (BraveNewWorldsProcessor& p) : juce::AudioProcessorEditor (p), proc (p)
+TextureLabEditor::TextureLabEditor (TextureLabProcessor& p) : juce::AudioProcessorEditor (p), proc (p)
 {
     setLookAndFeel (&lnf); face = std::make_unique<Faceplate> (p); addAndMakeVisible (*face); tooltips.toFront (false); face->setBounds (0, 0, kWidth, kHeight);
     face->menuZone.onClick = [this] { showMenu(); }; face->saveZone.onClick = [this] { chooseAndSavePreset(); }; face->panel.onBrowse = [this] { chooseClip(); }; applySize(); refreshPresetLabel(); startTimerHz (30);
 }
-BraveNewWorldsEditor::~BraveNewWorldsEditor() { stopTimer(); proc.stopPlaying(); /* nothing left on screen to stop it with */ fileChooser.reset(); face.reset(); setLookAndFeel (nullptr); }
-void BraveNewWorldsEditor::applySize() { const float s = juce::jlimit (0.5f, 3.0f, proc.uiScale.load()); face->setTransform (juce::AffineTransform::scale (s)); setSize (juce::roundToInt ((float) kWidth * s), juce::roundToInt ((float) kHeight * s)); }
-void BraveNewWorldsEditor::say (const juce::String& s) { face->toast.say (s); }
+TextureLabEditor::~TextureLabEditor() { stopTimer(); proc.stopPlaying(); /* nothing left on screen to stop it with */ fileChooser.reset(); face.reset(); setLookAndFeel (nullptr); }
+void TextureLabEditor::applySize() { const float s = juce::jlimit (0.5f, 3.0f, proc.uiScale.load()); face->setTransform (juce::AffineTransform::scale (s)); setSize (juce::roundToInt ((float) kWidth * s), juce::roundToInt ((float) kHeight * s)); }
+void TextureLabEditor::say (const juce::String& s) { face->toast.say (s); }
 
-void BraveNewWorldsEditor::timerCallback()
+void TextureLabEditor::timerCallback()
 {
     if (const int r = proc.revision(); r != seenRevision) { seenRevision = r; face->refresh(); }
     if (proc.isCapturing() && proc.captureIsFull()) { const auto m = proc.finishCapture(); say (m.isNotEmpty() ? m : juce::String ("Captured the most a chord can be")); }
@@ -107,48 +107,48 @@ void BraveNewWorldsEditor::timerCallback()
     if (savedFlashTicks > 0 && --savedFlashTicks == 0) face->saveZone.setButtonText ("SAVE"); refreshPresetLabel();
 }
 
-void BraveNewWorldsEditor::showMenu()
+void TextureLabEditor::showMenu()
 {
-    const auto files = proc.presets.list(); const auto current = proc.presets.currentFile; juce::PopupMenu m; m.addSectionHeader ("BRAVE NEW WORLDS " BNW_VERSION_STRING); if (files.isEmpty()) m.addItem (-1, "No presets saved yet", false, false);
+    const auto files = proc.presets.list(); const auto current = proc.presets.currentFile; juce::PopupMenu m; m.addSectionHeader ("TEXTURE LAB " BNW_VERSION_STRING); if (files.isEmpty()) m.addItem (-1, "No presets saved yet", false, false);
     for (int i = 0; i < files.size(); ++i) m.addItem (1000 + i, PresetManager::displayName (files[i]), true, files[i] == current); m.addSeparator();
     m.addItem (1, "Previous preset", ! files.isEmpty()); m.addItem (2, "Next preset", ! files.isEmpty()); m.addItem (3, "Save preset..."); m.addItem (7, "Load preset file..."); m.addItem (4, "Delete \"" + proc.presets.currentName + "\"", current.existsAsFile()); m.addItem (5, "Reset knobs to default"); m.addItem (6, "Show presets folder"); m.addSeparator();
-    m.addSectionHeader ("WAVS ARE SAVED IN"); m.addItem (-2, BraveNewWorldsProcessor::audioFolder().getFullPathName().replace (juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName(), "~"), false, false); m.addItem (8, "Show that folder"); m.addItem (9, "Choose another folder..."); m.addSeparator();
+    m.addSectionHeader ("WAVS ARE SAVED IN"); m.addItem (-2, TextureLabProcessor::audioFolder().getFullPathName().replace (juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName(), "~"), false, false); m.addItem (8, "Show that folder"); m.addItem (9, "Choose another folder..."); m.addSeparator();
     juce::PopupMenu sizes; for (int i = 0; i < (int) std::size (kUiScales); ++i) sizes.addItem (200 + i, juce::String (juce::roundToInt (kUiScales[i] * 100.0f)) + " %", true, std::abs (proc.uiScale.load() - kUiScales[i]) < 0.01f); m.addSubMenu ("Interface size", sizes);
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&face->menuZone), [safe = juce::Component::SafePointer<BraveNewWorldsEditor> (this), files, current] (int r)
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&face->menuZone), [safe = juce::Component::SafePointer<TextureLabEditor> (this), files, current] (int r)
     {
         if (safe == nullptr) return; auto& e = *safe; auto& ps = e.proc.presets;
         if (r >= 1000 && r - 1000 < files.size()) ps.load (files[r - 1000]); else if (r >= 200 && r < 200 + (int) std::size (kUiScales)) { e.proc.uiScale.store (kUiScales[r - 200]); e.applySize(); }
         else if (r == 1) ps.step (-1); else if (r == 2) ps.step (1); else if (r == 3) e.chooseAndSavePreset(); else if (r == 4) ps.remove (current); else if (r == 5) ps.resetToDefault(); else if (r == 6) PresetManager::getFolder().startAsProcess(); else if (r == 7) e.chooseAndLoadPreset();
-        else if (r == 8) { const auto f = BraveNewWorldsProcessor::audioFolder(); f.createDirectory(); f.startAsProcess(); } else if (r == 9) e.chooseAudioFolder(); e.refreshPresetLabel();
+        else if (r == 8) { const auto f = TextureLabProcessor::audioFolder(); f.createDirectory(); f.startAsProcess(); } else if (r == 9) e.chooseAudioFolder(); e.refreshPresetLabel();
     });
 }
-void BraveNewWorldsEditor::chooseClip()
+void TextureLabEditor::chooseClip()
 {
     fileChooser = std::make_unique<juce::FileChooser> ("Choose a chord", juce::File::getSpecialLocation (juce::File::userMusicDirectory), kAudioTypes);
-    fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe = juce::Component::SafePointer<BraveNewWorldsEditor> (this)] (const juce::FileChooser& fc) { const auto f = fc.getResult(); if (safe == nullptr || f == juce::File()) return; const auto m = safe->proc.addClip (f, -1); if (m.isNotEmpty()) safe->say (m); });
+    fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe = juce::Component::SafePointer<TextureLabEditor> (this)] (const juce::FileChooser& fc) { const auto f = fc.getResult(); if (safe == nullptr || f == juce::File()) return; const auto m = safe->proc.addClip (f, -1); if (m.isNotEmpty()) safe->say (m); });
 }
-void BraveNewWorldsEditor::chooseAudioFolder()
+void TextureLabEditor::chooseAudioFolder()
 {
-    fileChooser = std::make_unique<juce::FileChooser> ("Where should WAVs go?", BraveNewWorldsProcessor::audioFolder());
-    fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [safe = juce::Component::SafePointer<BraveNewWorldsEditor> (this)] (const juce::FileChooser& fc) { const auto f = fc.getResult(); if (safe != nullptr && f.isDirectory()) { BraveNewWorldsProcessor::setAudioFolder (f); safe->say ("WAVs will be saved in " + f.getFileName()); } });
+    fileChooser = std::make_unique<juce::FileChooser> ("Where should WAVs go?", TextureLabProcessor::audioFolder());
+    fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [safe = juce::Component::SafePointer<TextureLabEditor> (this)] (const juce::FileChooser& fc) { const auto f = fc.getResult(); if (safe != nullptr && f.isDirectory()) { TextureLabProcessor::setAudioFolder (f); safe->say ("WAVs will be saved in " + f.getFileName()); } });
 }
-void BraveNewWorldsEditor::chooseAndSavePreset()
+void TextureLabEditor::chooseAndSavePreset()
 {
     const auto current = proc.presets.currentFile; const auto start = current.existsAsFile() ? current : PresetManager::getFolder().getChildFile (PresetManager::suggestName() + PresetManager::kExtension);
     fileChooser = std::make_unique<juce::FileChooser> ("Save preset", start, juce::String ("*") + PresetManager::kExtension);
-    fileChooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [safe = juce::Component::SafePointer<BraveNewWorldsEditor> (this)] (const juce::FileChooser& fc) { const auto f = fc.getResult(); if (safe != nullptr && f != juce::File()) safe->savePresetTo (f); });
+    fileChooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [safe = juce::Component::SafePointer<TextureLabEditor> (this)] (const juce::FileChooser& fc) { const auto f = fc.getResult(); if (safe != nullptr && f != juce::File()) safe->savePresetTo (f); });
 }
-void BraveNewWorldsEditor::chooseAndLoadPreset()
+void TextureLabEditor::chooseAndLoadPreset()
 {
-    fileChooser = std::make_unique<juce::FileChooser> ("Load preset", PresetManager::getFolder(), juce::String ("*") + PresetManager::kExtension);
-    fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe = juce::Component::SafePointer<BraveNewWorldsEditor> (this)] (const juce::FileChooser& fc) { const auto f = fc.getResult(); if (safe == nullptr || f == juce::File()) return; if (! safe->proc.presets.load (f)) safe->showProblem ("Preset not loaded", f.getFileName() + " isn't a Brave New Worlds preset."); safe->refreshPresetLabel(); });
+    fileChooser = std::make_unique<juce::FileChooser> ("Load preset", PresetManager::getFolder(), juce::String ("*") + PresetManager::kExtension + ";*" + PresetManager::kOldExtension);
+    fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe = juce::Component::SafePointer<TextureLabEditor> (this)] (const juce::FileChooser& fc) { const auto f = fc.getResult(); if (safe == nullptr || f == juce::File()) return; if (! safe->proc.presets.load (f)) safe->showProblem ("Preset not loaded", f.getFileName() + " isn't a Texture Lab preset."); safe->refreshPresetLabel(); });
 }
-bool BraveNewWorldsEditor::savePresetTo (const juce::File& f)
+bool TextureLabEditor::savePresetTo (const juce::File& f)
 {
     const auto r = proc.presets.saveTo (f); if (r.failed()) { showProblem ("Preset not saved", r.getErrorMessage()); return false; } face->saveZone.setButtonText ("SAVED"); savedFlashTicks = 45; refreshPresetLabel(); return true;
 }
-void BraveNewWorldsEditor::showProblem (const juce::String& title, const juce::String& message)
+void TextureLabEditor::showProblem (const juce::String& title, const juce::String& message)
 {
     juce::NativeMessageBox::showForOptionsAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle (title).withMessage (message).withButton ("OK", 1).withAssociatedComponent (this), std::function<void (int)> {});
 }
-void BraveNewWorldsEditor::refreshPresetLabel() { const auto& f = proc.presets.currentFile; const auto l = f != juce::File() ? f.getFileNameWithoutExtension().toUpperCase() : juce::String ("MENU"); if (face->menuZone.getButtonText() != l) face->menuZone.setButtonText (l); }
+void TextureLabEditor::refreshPresetLabel() { const auto& f = proc.presets.currentFile; const auto l = f != juce::File() ? f.getFileNameWithoutExtension().toUpperCase() : juce::String ("MENU"); if (face->menuZone.getButtonText() != l) face->menuZone.setButtonText (l); }

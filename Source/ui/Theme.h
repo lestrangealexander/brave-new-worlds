@@ -1,4 +1,4 @@
-// Brave New Worlds — faceplate theme: palette, type and drawing helpers (Sound Aquarium faceplate style)
+// Texture Lab — faceplate theme: palette, type and drawing helpers (Sound Aquarium faceplate style)
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>

@@ -1,4 +1,4 @@
-// Brave New Worlds — user presets (XML files the user owns)
+// Texture Lab — user presets (XML files the user owns)
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -8,23 +8,24 @@ class PresetManager
 public:
     explicit PresetManager (juce::AudioProcessorValueTreeState& s) : state (s) {}
 
-    static constexpr const char* kExtension = ".bnwpreset";
+    static constexpr const char* kExtension = ".texturelab";
+    static constexpr const char* kOldExtension = ".bnwpreset";   // from when it was called Brave New Worlds
 
     /** Extra state that travels with a preset (auto gain's held value), added on save and taken out on load. */
     std::function<void (juce::XmlElement&)> onSave;
     std::function<void (juce::ValueTree&)> onLoad;
 
     /** The usual presets folder:
-          Mac      ~/Library/Audio/Presets/Sound Aquarium/Brave New Worlds
-          Windows  %APPDATA%\Sound Aquarium\Brave New Worlds\Presets */
+          Mac      ~/Library/Audio/Presets/Sound Aquarium/Texture Lab
+          Windows  %APPDATA%\Sound Aquarium\Texture Lab\Presets */
     static juce::File primaryFolder()
     {
        #if JUCE_MAC
         return juce::File::getSpecialLocation (juce::File::userHomeDirectory)
-                   .getChildFile ("Library/Audio/Presets/Sound Aquarium/Brave New Worlds");
+                   .getChildFile ("Library/Audio/Presets/Sound Aquarium/Texture Lab");
        #else
         return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                   .getChildFile ("Sound Aquarium/Brave New Worlds/Presets");
+                   .getChildFile ("Sound Aquarium/Texture Lab/Presets");
        #endif
     }
 
@@ -34,10 +35,10 @@ public:
     {
        #if JUCE_MAC
         return juce::File::getSpecialLocation (juce::File::userHomeDirectory)
-                   .getChildFile ("Library/Application Support/Sound Aquarium/Brave New Worlds/Presets");
+                   .getChildFile ("Library/Application Support/Sound Aquarium/Texture Lab/Presets");
        #else
         return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                   .getChildFile ("Sound Aquarium/Brave New Worlds Presets");
+                   .getChildFile ("Sound Aquarium/Texture Lab Presets");
        #endif
     }
 
@@ -52,13 +53,24 @@ public:
         return ok;
     }
 
+    /** The first time it runs under this name: copies presets saved under the old one. The originals stay put. */
+    static void bringOver (const juce::File& to)
+    {
+        const juce::File old (to.getFullPathName().replace ("Texture Lab", "Brave New Worlds"));
+        if (old != to && old.isDirectory())
+            for (const auto& f : old.findChildFiles (juce::File::findFiles, true, juce::String ("*") + kOldExtension))
+                if (const auto copy = to.getChildFile (f.getRelativePathFrom (old)).withFileExtension (kExtension); copy.getParentDirectory().createDirectory().wasOk())
+                    f.copyFileTo (copy);
+    }
+
     /** Where new presets go: the usual folder, or the fallback if that one can't be written. */
     static juce::File getFolder()
     {
         static const juce::File folder = []
         {
             const auto primary = primaryFolder();
-            if (canWriteTo (primary)) return primary;
+            const bool firstRun = ! primary.isDirectory();
+            if (canWriteTo (primary)) { if (firstRun) bringOver (primary); return primary; }
             const auto fallback = fallbackFolder();
             if (canWriteTo (fallback)) return fallback;
             return primary;
@@ -102,7 +114,7 @@ public:
                 return "Preset " + juce::String (n);
     }
 
-    /** Writes the current settings to `file` (".bnwpreset" is added if missing). */
+    /** Writes the current settings to `file` (".texturelab" is added if missing). */
     juce::Result saveTo (juce::File file)
     {
         if (file == juce::File())

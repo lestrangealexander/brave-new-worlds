@@ -1,4 +1,4 @@
-// Brave New Worlds - clip smearing, tuned noise, reverb and phaser. All linear, so no aliasing to manage.
+// Texture Lab - clip smearing, tuned noise, reverb and phaser. All linear, so no aliasing to manage.
 #pragma once
 #include "Dsp.h"
 #include <array>

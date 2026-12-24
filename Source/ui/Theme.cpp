@@ -1,4 +1,4 @@
-// Brave New Worlds — faceplate theme
+// Texture Lab — faceplate theme
 #include "Theme.h"
 #include "BinaryData.h"
 

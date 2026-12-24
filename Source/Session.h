@@ -1,4 +1,4 @@
-// Brave New Worlds - what a session holds besides the knobs: the chords you dropped in and the state of each card.
+// Texture Lab - what a session holds besides the knobs: the chords you dropped in and the state of each card.
 #pragma once
 
 #include "engine/Render.h"

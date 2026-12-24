@@ -1,4 +1,4 @@
-// Brave New Worlds - faceplate parts
+// Texture Lab - faceplate parts
 #include "Face.h"
 
 namespace bnw::ui
@@ -71,7 +71,7 @@ void ActionPill::paintButton (juce::Graphics& g, bool over, bool down)
 }
 
 //==============================================================================
-ClipPanel::ClipPanel (BraveNewWorldsProcessor& p) : proc (p)
+ClipPanel::ClipPanel (TextureLabProcessor& p) : proc (p)
 {
     addAndMakeVisible (capture); capture.setTooltip ("Record a chord from the track this plugin is on");
     capture.onClick = [this] { if (proc.isCapturing()) { const auto m = proc.finishCapture(); if (m.isNotEmpty() && onMessage != nullptr) onMessage (m); } else proc.startCapture(); refresh(); };
@@ -182,7 +182,7 @@ void DragPill::mouseDrag (const juce::MouseEvent& e)
 void DragPill::mouseUp (const juce::MouseEvent& e) { if (gone || ! getLocalBounds().contains (e.getPosition()) || makeFile == nullptr) return; const auto f = makeFile(); if (f != juce::File() && onSaved != nullptr) onSaved (f); }
 
 //==============================================================================
-CardView::CardView (BraveNewWorldsProcessor& p, int i) : proc (p), place (i)
+CardView::CardView (TextureLabProcessor& p, int i) : proc (p), place (i)
 {
     for (juce::Component* c : { (juce::Component*) &stack, (juce::Component*) &lock, (juce::Component*) &play, (juce::Component*) &drag }) addAndMakeVisible (c);
     stack.setTooltip ("Stack: stacked cards play and drag together"); lock.setTooltip ("Lock: REGENERATE leaves this one alone"); drag.setTooltip ("Drag to your timeline, or click to save the WAV");
@@ -194,16 +194,16 @@ void CardView::resized() { stack.setBounds (83, 10, 27, 27); lock.setBounds (112
 void CardView::refresh()
 {
     const auto& c = proc.session().cards[(size_t) proc.mode()][(size_t) card()]; const int n = proc.stackSize(); const bool has = proc.cardAudio (card()) != nullptr; stack.setToggleState (c.stacked, juce::dontSendNotification); lock.setToggleState (c.locked, juce::dontSendNotification); play.setToggleState (proc.isSounding (card()), juce::dontSendNotification); play.setEnabled (has);
-    drag.setLabel (c.stacked && n > 1 ? "DRAG " + juce::String::fromUTF8 ("\xc3\x97") + juce::String (n) : juce::String ("DRAG"), proc.cardState (card()) == BraveNewWorldsProcessor::CardState::ready); resized(); repaint();
+    drag.setLabel (c.stacked && n > 1 ? "DRAG " + juce::String::fromUTF8 ("\xc3\x97") + juce::String (n) : juce::String ("DRAG"), proc.cardState (card()) == TextureLabProcessor::CardState::ready); resized(); repaint();
 }
 void CardView::paint (juce::Graphics& g)
 {
     const int k = card(); const auto& c = proc.session().cards[(size_t) proc.mode()][(size_t) k]; const auto b = getLocalBounds().toFloat(); g.setColour (col::white); g.fillRoundedRectangle (b, 14.0f); if (c.stacked || proc.isSounding (k)) { g.setColour (col::ink); g.drawRoundedRectangle (b.reduced (1.5f), 12.5f, 3.0f); }
     drawText (g, recipeName (proc.mode() == 0 ? Mode::riser : Mode::texture, k), 13.0f, mid (23.5f, 12.0f), font (Weight::Bold, 12.0f, 1.4f), col::ink, Anchor::Start);
-    const auto state = proc.cardState (k); const auto w = wave(); const auto r = proc.cardAudio (k); const float t = (float) (juce::Time::getMillisecondCounterHiRes() * 0.001); const bool busy = state == BraveNewWorldsProcessor::CardState::waiting || state == BraveNewWorldsProcessor::CardState::rendering;
+    const auto state = proc.cardState (k); const auto w = wave(); const auto r = proc.cardAudio (k); const float t = (float) (juce::Time::getMillisecondCounterHiRes() * 0.001); const bool busy = state == TextureLabProcessor::CardState::waiting || state == TextureLabProcessor::CardState::rendering;
     if (r != nullptr) { const float scale = c.stacked ? juce::Decibels::decibelsToGain (c.gainDb) : 1.0f; drawOutline (g, r->outline, w, col::salmonDk.withAlpha (busy ? 0.38f : 1.0f), scale); if (proc.isSounding (k)) if (const double p = proc.playPosition(); p >= 0) { const double whole = (double) r->audio.size() / r->fs, body = proc.totalBeats() * 60.0 / proc.bpm(); drawOutline (g, r->outline, w, col::ink, scale, (float) juce::jlimit (0.0, 1.0, p * body / whole)); } }
     if (busy) for (int i = 0; i < 3; ++i) { const float u = 0.5f + 0.5f * std::sin (t * 5.0f - (float) i * 0.9f); g.setColour (col::ink.withAlpha (0.25f + 0.55f * u)); g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ w.getCentreX() + (float) (i - 1) * 14.0f, w.getCentreY() })); }
-    if (state == BraveNewWorldsProcessor::CardState::empty) { g.setColour (ghost); g.fillRoundedRectangle (w.withSizeKeepingCentre (w.getWidth(), 3.0f), 1.5f); }
+    if (state == TextureLabProcessor::CardState::empty) { g.setColour (ghost); g.fillRoundedRectangle (w.withSizeKeepingCentre (w.getWidth(), 3.0f), 1.5f); }
     if (c.stacked && r != nullptr) { const auto s = (c.gainDb > 0.04f ? "+" : c.gainDb < -0.04f ? juce::String::fromUTF8 ("\xe2\x88\x92") : juce::String()) + juce::String (std::abs (c.gainDb), 1) + " dB"; const auto f = font (Weight::Bold, 10.5f); g.setColour (col::white.withAlpha (0.9f)); g.fillRoundedRectangle (w.getX(), w.getBottom() - 16.0f, textWidth (f, s) + 12.0f, 16.0f, 8.0f); drawText (g, s, w.getX() + 6.0f, mid (w.getBottom() - 8.0f, 10.5f), f, col::ink, Anchor::Start); }
 }
 void CardView::mouseMove (const juce::MouseEvent& e) { setMouseCursor (stack.getToggleState() && wave().contains (e.position) ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor); }

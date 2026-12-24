@@ -1,4 +1,4 @@
-// Brave New Worlds - risers and textures grown from a chord you drop in.
+// Texture Lab - risers and textures grown from a chord you drop in.
 #pragma once
 
 #include "Player.h"
@@ -29,11 +29,11 @@ namespace ParamIDs
     inline constexpr const char* end[2] = { "riserEnd", "textureEnd" };
 }
 
-class BraveNewWorldsProcessor final : public juce::AudioProcessor, private juce::Timer
+class TextureLabProcessor final : public juce::AudioProcessor, private juce::Timer
 {
 public:
-    BraveNewWorldsProcessor();
-    ~BraveNewWorldsProcessor() override;
+    TextureLabProcessor();
+    ~TextureLabProcessor() override;
 
     // ---------------------------------------------------------------- host
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
@@ -43,7 +43,7 @@ public:
     juce::AudioProcessorParameter* getBypassParameter() const override { return apvts.getParameter (ParamIDs::bypass); }
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return "Brave New Worlds"; }
+    const juce::String getName() const override { return "Texture Lab"; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
@@ -174,6 +174,6 @@ private:
     std::atomic<int> tapeUsed { 0 };
     std::atomic<float> captureMeter { 0.0f };
 
-    JUCE_DECLARE_WEAK_REFERENCEABLE (BraveNewWorldsProcessor)
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BraveNewWorldsProcessor)
+    JUCE_DECLARE_WEAK_REFERENCEABLE (TextureLabProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TextureLabProcessor)
 };

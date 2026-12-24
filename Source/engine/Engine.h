@@ -1,9 +1,10 @@
-// Brave New Worlds - the twelve recipes and the renderer around them.
+// Texture Lab - the recipes and the renderer around them.
 #pragma once
 #include "Types.h"
 #include "Juno.h"
 #include "Space.h"
 #include "Struck.h"
+#include "Clip.h"
 
 namespace bnw
 {
@@ -186,13 +187,13 @@ private:
 
     /** The six voiced notes played on the clip's own waveform, through the same filter and chorus as the synth. */
     std::vector<std::shared_ptr<WaveTable>> tables;
-    Buf scan (std::function<double (double, int)> amp, std::function<double (double, int)> cut, std::function<double (double, int)> pos, int chorus, float sub)
+    Buf scan (std::function<double (double, int)> amp, std::function<double (double, int)> cut, std::function<double (double, int)> pos, int chorus, float sub, VoiceSpec::Warp kind = VoiceSpec::none, std::function<double (double, int, double)> warp = {}, double ratio = 1)
     {
         tables.clear(); for (auto& g : segs) { const auto& in = g.c->info; tables.push_back (WaveTable::fromClip (g.c->clip, s.fs, hz (g.root < 45 ? g.root + 12 : g.root), in.onset + 0.012, std::max (in.onset + 0.4, std::min (in.sustainEnd - 0.05, in.onset + 2.6)))); }
         std::vector<VoiceSpec> v; for (int i = 0; i < 6; ++i)
         {
-            VoiceSpec q; q.saw = q.pulse = 0; q.sub = i == 0 ? sub : 0; q.table = 1; q.res = 0.12f; q.seed = rng.next(); const Wander dr (rng.next(), 0.3), lev (rng.next(), 0.15); const double cs = 3 + 8 * s.motion;
-            q.ctl = [=, this] (double t) { NoteCtl c; c.hz = hz (line (t, 0.3, [i] (const Seg& g) { return (double) g.voice[(size_t) i]; }), cs * dr.at (t)); c.amp = (float) (amp (t, i) * (0.85 + 0.25 * lev.at (t)) * breath (t, 0.35, 0.18) * gate (t) * (i == 0 ? 0.6 : 0.62)); c.cut = (float) (cut (t, i) * std::pow (c.hz / 260, 0.3)); const size_t k = segAt (t); const double into = wrap (t) - segs[k].a; const bool melt = segs.size() > 1 && into < 0.35 && ! (riser && k == 0); c.wt = tables[melt ? prevSeg (k) : k].get(); if (melt) { c.next = tables[k].get(); c.blend = (float) smooth (into / 0.35); } c.pos = (float) clamp01 (pos (t, i)); return c; }; v.push_back (q);
+            VoiceSpec q; q.saw = q.pulse = 0; q.sub = i == 0 ? sub : 0; q.table = 1; q.res = 0.12f; q.warping = kind; q.ratio = ratio * (1 + 0.0004 * (i - 2.5)); q.seed = rng.next(); const Wander dr (rng.next(), 0.3), lev (rng.next(), 0.15); const double cs = 3 + 8 * s.motion;
+            q.ctl = [=, this] (double t) { NoteCtl c; c.hz = hz (line (t, 0.3, [i] (const Seg& g) { return (double) g.voice[(size_t) i]; }), cs * dr.at (t)); c.amp = (float) (amp (t, i) * (0.85 + 0.25 * lev.at (t)) * breath (t, 0.35, 0.18) * gate (t) * (i == 0 ? 0.6 : 0.62)); c.cut = (float) (cut (t, i) * std::pow (c.hz / 260, 0.3)); const size_t k = segAt (t); const double into = wrap (t) - segs[k].a; const bool melt = segs.size() > 1 && into < 0.35 && ! (riser && k == 0); c.wt = tables[melt ? prevSeg (k) : k].get(); if (melt) { c.next = tables[k].get(); c.blend = (float) smooth (into / 0.35); } c.pos = (float) clamp01 (pos (t, i)); if (warp) c.warp = (float) warp (t, i, c.hz); return c; }; v.push_back (q);
         }
         JunoSetup j; j.chorus = chorus; j.hpf = 85; j.hiss = 0.5f; return renderJuno (v, t0, n, s.fs, j, rng.next());
     }
@@ -258,7 +259,7 @@ private:
         const double tilt = (s.tone - 0.55) * 14; // dark to open; never brittle, whatever the knob says
         for (auto* ch : { &b.l, &b.r })
         { Biquad hs, ls, hp, air; hs.highShelf (2600, tilt + 1.5, s.fs); ls.lowShelf (260, -0.5 * tilt, s.fs); hp.highpass (riser ? 92 : s.recipe == 3 ? 36 : 74, 0.7, s.fs); air.lowpass (std::min (13500.0, 0.44 * s.fs), 0.55, s.fs); for (auto& x : *ch) x = air.run (hp.run (ls.run (hs.run (x)))); }
-        normTo (b, s.fs, s.recipe > 5 ? -19 : -15); saturate8 (b, 1.15f); return b; // struck and sparse sounds keep their peaks
+        normTo (b, s.fs, s.recipe >= kScanPage ? -17 : s.recipe > 5 ? -19 : -15); saturate8 (b, 1.15f); return b; // struck and sparse sounds keep their peaks
     }
     void fades (Buf& b, size_t in, size_t out) const
     {
@@ -281,9 +282,115 @@ private:
         return ev;
     }
 
+    // ----------------------------------------------------------------------- the page played from the clip
+    std::vector<Reach> reach;
+    /** A piece of the clip played straight, joined to its neighbours by short equal-power fades. */
+    struct Slice { double t, dur, pos, rate, pan, fade; float g; bool rev; double lp; size_t seg; };
+    Buf slices (const std::vector<Slice>& all)
+    {
+        Buf out (n); size_t count = 0;
+        for (auto& p : all)
+        {
+            if ((++count & 31) == 0) pollCancel(); const Buf& c = segs[p.seg].c->clip; const long a = (long) ((p.t - t0) * s.fs), len = (long) (p.dur * s.fs), fade = std::max (1L, std::min (len / 2, (long) (p.fade * s.fs))); OnePole fl, fr, gl, gr, hl, hr; hl.lp (110, s.fs); hr = hl; fl.lp (std::min (p.lp, 0.42 * s.fs), s.fs); fr = gl = gr = fl; const float pl = (float) std::cos ((p.pan + 1) * kPi / 4) * 1.41f * p.g, pr = (float) std::sin ((p.pan + 1) * kPi / 4) * 1.41f * p.g; double x = p.pos * s.fs + (p.rev ? len * p.rate : 0);
+            for (long i = 0; i < len; ++i)
+            {
+                const long k = (long) std::floor (x); const float f = (float) (x - k); const auto rd = [&] (const std::vector<float>& d) { const auto at = [&] (long q) { return q >= 0 && q < (long) d.size() ? d[(size_t) q] : 0.0f; }; const float y0 = at (k - 1), y1 = at (k), y2 = at (k + 1), y3 = at (k + 2); return y1 + 0.5f * f * (y2 - y0 + f * (2 * y0 - 5 * y1 + 4 * y2 - y3 + f * (3 * (y1 - y2) + y3 - y0))); };
+                const long o = a + i, near = std::min (i, len - 1 - i); const float w = near < fade ? (float) std::sin (0.5 * kPi * (near + 0.5) / fade) : 1.0f, l = hl.high (gl.low (fl.low (rd (c.l)))), r = hr.high (gr.low (fr.low (rd (c.r)))); if (o >= 0 && o < (long) n) { out.l[(size_t) o] += w * pl * l; out.r[(size_t) o] += w * pr * r; } x += p.rev ? -p.rate : p.rate;
+            }
+        }
+        return out;
+    }
+    /** Guitars and pianos pile up around 200 Hz; pieces of them want a little air to be heard as pieces. */
+    Buf lifted (Buf b, double db) const
+    { for (auto* ch : { &b.l, &b.r }) { Biquad hs, lo; hs.highShelf (900, db, s.fs); lo.lowShelf (210, -0.55 * db, s.fs); for (auto& x : *ch) x = lo.run (hs.run (x)); } return b; }
+    Buf scanPage (double A, double stop)
+    {
+        reach.clear(); for (auto& g : segs) reach.emplace_back (g.c->clip, s.fs, g.c->info.onset, g.c->info.sustainEnd);
+        // what REGENERATE deals out: where the reading starts, how far it goes, which way, how fast and how unsteadily
+        const int path = rng.pick (3); const double from = rng.range (0.02f, 0.20f), far = rng.range (0.50f, 0.78f), pace = rng.range (0.6f, 1.7f), lag = rng.range (0.01f, 0.05f), bow = rng.range (0.9f, 1.6f); const Wander wa (rng.next(), 0.16 * pace), wb (rng.next(), 0.075), wc (rng.next(), 0.12 * pace), wd (rng.next(), 0.9 * pace); const double turns = std::max (1.0, std::round (L * pace / 7.0)), at0 = rng.u();
+        const auto where = [=, this] (double t, int i) { double x;
+            if (riser) { const double u = U (t); x = path == 0 ? 1 - std::pow (u, 0.9) : path == 1 ? std::sin (kPi * (0.5 + 0.5 * u)) + 0.12 * wa.at (t * 3) : std::fabs (1 - 1.6 * u) * (1 - 0.3 * u); x += lag * i * (1 - u); }
+            else x = (path == 0 ? 0.5 - 0.5 * std::cos (2 * kPi * (t / L * turns + at0)) : 0.5 + 0.5 * wa.at (t + 40 * lag * i)) + lag * i;
+            return clamp01 (from + far * clamp01 (x)); };
+        const auto rise = [=, this] (double t, double floor, double curve) { return riser ? floor + (1 - floor) * std::pow (U (t), curve) : 0.86 + 0.14 * wb.at (t); };
+        const auto open = [=, this] (double t, double low, double top, double hold) { return riser ? xlerp (low, top, std::pow (U (t), 1.2)) : hold * std::pow (2.0, 0.75 * wb.at (t * 1.3)); };
+        const auto enter = [=, this] (double t, int i) { return riser ? smooth ((U (t) + 0.15 - 0.07 * i) / 0.4) * (0.22 + 0.78 * std::pow (U (t), 1.3)) : 0.68 + 0.32 * wa.at (t * 1.3 + i * 7); };
+        const auto under = [&] (double lufs) { put (scan (enter, [=] (double t, int) { return open (t, 340, 1500, 850); }, where, 1, 0.2f), lufs, 0.3, kClip); }; // the plain scan, low down, so the chord is always whole
+        switch (s.recipe - kScanPage)
+        {
+            case 0: // GRAINS: a cloud of tiny pieces drifting through the clip
+            {
+                std::vector<Grain> gs; const double size = rng.range (0.060f, 0.130f), scatter = rng.range (0.02f, 0.09f), high = rng.range (0.22f, 0.42f), turned = rng.u();
+                for (double t = t0; t < stop;)
+                {
+                    const double r = riser ? xlerp (11, 26 + 24 * A, U (t)) : 16 + 32 * A, z = rng.u(); const size_t k = segAt (t + 0.02); const auto& w = reach[k]; Grain g; g.rate = z < high ? 2.0 : z > 0.90 ? 0.5 : 1.0; g.t = t; g.dur = std::min (size * rng.range (0.7f, 1.5f) * (g.rate < 1 ? 1.6 : 1.0), stop - t + 0.02); g.pos = std::max (w.from, std::min (w.to - g.dur * g.rate, w.at (where (t, 0)) + scatter * rng.range (-1, 1)));
+                    g.g = (float) (rise (t, 0.10, 1.5) * rng.range (0.45f, 1.0f) * w.gain (g.pos + 0.5 * g.dur * g.rate) * (g.rate > 1 ? 0.7 : 1.0)); g.rate *= std::pow (2.0, rng.range (-7, 7) / 1200.0); g.pan = rng.range (-0.85f, 0.85f); g.rev = rng.u() < turned; g.lp = open (t, 1500, 5200 + 4200 * A, 3300 + 3600 * A) * rng.range (0.7f, 1.3f); gs.push_back (g); t += rng.range (0.6f, 1.4f) / r;
+                }
+                put (lifted (grains (gs), 8), -17, 0.40, kClip); under (-24); return close (3.2, 4200, 0.12);
+            }
+            case 1: // SYNC: the clip's cycle racing ahead of the note and being called back
+            {
+                // it lingers at whole numbers up to four: octaves and fifths of each note. Past that, a minor chord hears its own major third
+                const double top = A > 0.7 ? 4 : A > 0.3 ? 3 + rng.pick (2) : 2 + rng.pick (2); const auto race = [=, this] (double t, int i, double) { const double x = riser ? lerp (1, top, std::pow (U (t), bow)) : lerp (1, top, clamp01 (0.5 + 0.75 * wc.at (t + 0.7 * i * lag * 20))), w = std::floor (x), f = x - w; return w + lerp (f, smooth (smooth (f)), 0.85) + 0.004 * i; };
+                put (scan (enter, [=] (double t, int) { return open (t, 420, 1900 + 3000 * A, 1000 + 1900 * A); }, where, 1, 0.16f, VoiceSpec::sync, race), -17, 0.26, kClip);
+                put (pad ([=] (double t, int i) { return i < 2 ? rise (t, 0.1, 1.8) : 0.0; }, [=] (double t, int) { return open (t, 240, 900, 480); }, 0.6f, 0.3f, 0.4f, 1, 0.3, 0.3), -28, 0.2, kSynth); return close (3.0, 3900, 0.10);
+            }
+            case 2: // GLASS: the clip leaning on its own phase, from a sine to a struck glass
+            {
+                const double ratio = 1 + rng.pick (4), beatHz = rng.range (2.4f, 4.3f), deep = rng.range (0.10f, 0.26f), most = (0.20 + 0.22 * A) * (ratio > 2 ? 0.75 : 1.0); const auto lean = [=, this] (double t, int i, double f) { return std::pow (260 / std::max (130.0, f), 0.45) * (riser ? lerp (0.02, most, std::pow (U (t), bow)) : most * (0.30 + 0.62 * (0.5 + 0.5 * wc.at (t + i * lag * 20)))); };
+                put (scan ([=] (double t, int i) { return enter (t, i) * (1 - deep * (0.5 + 0.5 * std::sin (2 * kPi * beatHz * t + 0.9 * i))); }, [=] (double t, int) { return open (t, 900, 3600 + 2600 * A, 2500 + 2200 * A); }, where, 1, 0.10f, VoiceSpec::bend, lean, ratio), -17, 0.42, kClip);
+                put (smearLayer (16384, 2, [=] (double t) { return rise (t, 0.05, 1.8); }, [=] (double) { return 4200.0; }, 0.9f, 300), -29, 0.6, kClip); return close (4.0, 4300, 0.08);
+            }
+            case 3: // VOCODE: the clip's changing tone, spoken by Juno saws
+            {
+                std::vector<Mouth> mouths; for (size_t k = 0; k < segs.size(); ++k) mouths.emplace_back (segs[k].c->clip, s.fs, reach[k]); const double size = rng.range (1.6f, 3.4f), breathy = rng.range (-33, -28); const Wander jaw (rng.next(), 0.34 * pace);
+                Buf voice = pad ([=] (double t, int i) { return (i == 0 ? 0.7 : 0.85) * (riser ? smooth ((t / L + 0.2 - 0.06 * i) / 0.35) : 1.0); }, [=] (double, int i) { return i == 0 ? 520.0 : 6200.0; /* the lowest note's upper harmonics would sing the wrong third */ }, 0.9f, 0.35f, 0.0f, 2, 0.25, 0.25); normTo (voice, s.fs, -17); { Buf air = noiseLayer ([] (double) { return 1.0; }, [] (double) { return 2600.0; }, 1.7, 0.03, 0.2); normTo (air, s.fs, breathy); voice.add (air); }
+                Buf said = vocode (voice, t0, s.fs, [&, this] (double t)
+                {
+                    const size_t k = segAt (t); const double u = clamp01 (0.7 * where (t, 0) + 0.3 * (0.5 + 0.5 * wd.at (t))), shift = size * jaw.at (t) + (riser ? lerp (-3.5, 1.5, U (t)) : 0.0), cut = open (t, 900, 4200 + 4200 * A, 2900 + 3000 * A), into = wrap (t) - segs[k].a; auto g = mouths[k].at (u, shift);
+                    if (segs.size() > 1 && into < 0.3 && ! (riser && k == 0)) { const auto o = mouths[prevSeg (k)].at (u, shift); const float f = (float) smooth (into / 0.3); for (size_t b = 0; b < o.size(); ++b) g[b] = o[b] * (1 - f) + g[b] * f; }
+                    for (int b = 0; b < Mouth::bands; ++b) { const double x = Mouth::hzOf (b) / cut; g[(size_t) b] *= (float) (1 / std::sqrt (1 + x * x * x * x)); } return g;
+                });
+                said.shape ([=, this] (size_t i) { return (float) (rise (t0 + i / s.fs, 0.08, 1.5) * gate (t0 + i / s.fs)); }); put (lifted (std::move (said), 5), -17, 0.26, kClip); return close (3.0, 3800, 0.14);
+            }
+            case 4: // STRINGS: the clip setting off strings tuned to its own chord
+            {
+                const double t60 = rng.range (2.4f, 5.6f), bright = rng.range (2000, 4800), pick = rng.range (0.09f, 0.36f), gap = rng.range (1.1f, 2.6f) / (0.6 + A); std::vector<Grain> gs;
+                for (double t = t0 + 0.02; t < stop;) { const auto& w = reach[segAt (t + 0.02)]; Grain g; g.t = t; g.dur = std::min (rng.range (0.10f, 0.26f), (float) (stop - t + 0.02)); g.rate = 1; g.pos = std::max (w.from, std::min (w.to - g.dur, w.at (where (t, 0)))); g.g = rng.range (0.5f, 1.0f) * w.gain (g.pos + 0.5 * g.dur); g.pan = rng.range (-0.5f, 0.5f); g.rev = rng.u() < 0.5f; g.lp = 7000; gs.push_back (g); t += gap * rng.range (0.6f, 1.5f); }
+                Buf touch = grains (gs); normTo (touch, s.fs, -20); Buf rung (n);
+                for (size_t k = 0; k < segs.size(); ++k)
+                {
+                    SmearSpec sp; sp.size = 8192; sp.width = 0.9f; sp.lowCut = 120; sp.cut = [=] (double t) { return open (t, 1600, 6500 + 2500 * A, 4200 + 3000 * A); }; sp.pos = [=, this] (double t) { return reach[k].at (where (t, 0)); }; sp.amp = [=, this] (double t) { return (float) (xfadeWeight (k, t) * gate (t)); };
+                    Buf bow8 = smear (segs[k].c->clip, t0, n, s.fs, sp, rng.next()); normTo (bow8, s.fs, -20); for (size_t i = 0; i < n; ++i) { const float g = 0.9f * (float) (xfadeWeight (k, t0 + i / s.fs)); bow8.l[i] += g * touch.l[i]; bow8.r[i] += g * touch.r[i]; }
+                    for (int v = 0; v < 8; ++v)
+                    {
+                        pollCancel(); const double m = v < 6 ? segs[k].voice[(size_t) v] : segs[k].voice[(size_t) (v == 6 ? 3 : 5)] + 12, det = rng.range (1.2f, 3.6f); const float level = v == 0 ? 0.60f : v < 6 ? 0.62f : 0.20f, pan = (float) (-0.5 + v / 7.0);
+                        auto a = ringString (bow8.l, s.fs, hz (m, -det), t60, bright, pick), b = ringString (bow8.r, s.fs, hz (m, det), t60, bright, pick * 0.93); double e = 1e-12; for (size_t i = 0; i < n; ++i) e += 0.5 * (a[i] * a[i] + b[i] * b[i]); const float g = (float) (0.1 * level / std::sqrt (e / n)) * (float) std::sqrt ((segs[k].b - segs[k].a) / L); for (size_t i = 0; i < n; ++i) { rung.l[i] += g * (1 - 0.35f * pan) * (a[i] + 0.4f * b[i]); rung.r[i] += g * (1 + 0.35f * pan) * (b[i] + 0.4f * a[i]); }
+                    }
+                }
+                iron (rung, s.fs, 0.45, 0.6); rung.shape ([=, this] (size_t i) { return (float) rise (t0 + i / s.fs, 0.07, 1.5); }); put (std::move (rung), -17, 0.30, kClip); return close (4.0, 3800, 0.06);
+            }
+            default: // SKIP: short loops of the clip, each its own length, drifting in and out of step
+            {
+                static const double sets[4][4] = { { 0.5, 0.625, 0.75, 0.375 }, { 0.75, 0.5, 1.0, 0.625 }, { 0.375, 0.5, 0.875, 0.75 }, { 0.625, 0.75, 0.5, 1.125 } }; const auto& lens = sets[rng.pick (4)]; const double turned = rng.range (0.1f, 0.6f), scale = beat > 0.75 ? 0.5 : beat < 0.32 ? 2 : 1; std::vector<Slice> all; const int lanes = A > 0.75 ? 4 : A > 0.3 ? 3 : 2;
+                for (int j = 0; j < lanes; ++j)
+                {
+                    const Wander lane (rng.next(), 0.22); int left = 0; size_t had = 99; double pos = 0; bool rev = false; const double rate = j == 2 ? 0.5 : j == 3 ? 2.0 : 1.0, pan = j == 0 ? -0.35 : j == 1 ? 0.35 : j == 2 ? 0.0 : 0.6, fade = rng.range (0.022f, 0.040f); std::array<float, 7> hits; for (auto& h : hits) h = rng.u() < 0.62f ? rng.range (0.8f, 1.0f) : rng.range (0.12f, 0.45f); const size_t cycle = 3 + (size_t) rng.pick (5); size_t count = 0; const double lit = riser ? 0 : 1; // some repeats step forward, some hang back
+                    for (double t = t0; t < stop - 0.03;)
+                    {
+                        const size_t k = segAt (t + 0.004); const auto& w = reach[k]; const double u = U (t); double len = (riser ? lerp (lens[j], 0.5, smooth ((u - 0.35) / 0.5)) : lens[j]) * beat * scale; len = std::min (len, 0.92 * (w.to - w.from) / rate); double end = std::min (t + std::max (0.05, len), stop); if (segs.size() > 1) end = std::min (end, t + std::max (0.05, segs[k].b - wrap (t + 0.004)));
+                        if (left-- <= 0 || k != had) { had = k; left = 2 + rng.pick (riser ? 4 : 7); pos = w.at (where (t, j) * 0.8 + rng.range (0, 0.2f)); rev = rng.u() < turned; } const double dur = end - t + fade, p = std::max (w.from, std::min (w.to - dur * rate, pos));
+                        const double in = riser ? smooth ((u + 0.12 - 0.16 * j) / 0.3) * (0.16 + 0.84 * std::pow (u, 1.4)) : 0.62 + 0.38 * lane.at (t); all.push_back ({ t - 0.5 * fade, dur, p, rate, pan, fade, (float) (in * w.gain (p + 0.5 * dur * rate) * (rate > 1 ? 0.35 : rate < 1 ? 0.7 : 1.0) * lerp (hits[count++ % cycle], 1, (1 - lit) * smooth ((u - 0.5) / 0.4))), rev, open (t, 1300, 4800 + 3600 * A, 3000 + 3300 * A), k }); t = end;
+                    }
+                }
+                put (lifted (slices (all), 7), -17, 0.24, kClip); under (-26.5); return close (2.8, 4000, 0.10);
+            }
+        }
+    }
+
     Buf recipe()
     {
-        desk.dry = Buf (n); desk.send = Buf (n); const double A = s.amount; const double end = t0 + n / s.fs, stop = riser ? L : end;
+        desk.dry = Buf (n); desk.send = Buf (n); const double A = s.amount; const double end = t0 + n / s.fs, stop = riser ? L : end; if (s.recipe >= kScanPage) return scanPage (A, stop);
         if (riser) switch (s.recipe)
         {
             case 0: // REVERSE: the chord un-happening, with a Juno pad opening underneath it

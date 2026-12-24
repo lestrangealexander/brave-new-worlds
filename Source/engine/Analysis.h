@@ -1,4 +1,4 @@
-// Brave New Worlds - hears a clip: onset, tuning, notes and the chord's name.
+// Texture Lab - hears a clip: onset, tuning, notes and the chord's name.
 #pragma once
 #include "Dsp.h"
 #include <array>
@@ -87,7 +87,7 @@ inline ChordInfo analyse (const Buf& clip, double fs)
     double bestTriad = 0; int br = -1, bt = 4; auto S = [&] (int p) { return (double) info.strength[(size_t) ((p % 12 + 12) % 12)]; };
     for (int r = 0; r < 12; ++r) for (int third : { 3, 4 }) { if (S (r) < 0.24 || S (r + third) < 0.09) continue; const double sc = 1.2 * S (r) + S (r + third) + 0.8 * S (r + 7) + (r == info.bass ? 0.35 : 0) + (third == 4 ? 0.02 : 0); if (sc > bestTriad) { bestTriad = sc; br = r; bt = third; } }
     if (br >= 0 && S (br + bt) < 0.22 && S (br + 5) > 1.6 * S (br + bt)) { info.on[(size_t) br] = info.on[(size_t) ((br + 5) % 12)] = true; if (S (br + 7) > 0.09) info.on[(size_t) ((br + 7) % 12)] = true; } // sus4
-    else if (br >= 0) { info.on[(size_t) br] = info.on[(size_t) ((br + bt) % 12)] = true; if (S (br + 7) > 0.09) info.on[(size_t) ((br + 7) % 12)] = true; const int other = br + 7 - bt; if (S (other) < 0.45) info.on[(size_t) (other % 12)] = false; /* never both thirds unless both really sound */ } info.name = nameChord (info.on, info.strength, info.bass);
+    else if (br >= 0) { info.on[(size_t) br] = info.on[(size_t) ((br + bt) % 12)] = true; if (S (br + 7) > 0.09) info.on[(size_t) ((br + 7) % 12)] = true; const int other = br + 7 - bt; if (S (other) < 0.72) info.on[(size_t) (other % 12)] = false; /* never both thirds unless both really sound */ } info.name = nameChord (info.on, info.strength, info.bass);
     return info;
 }
 } // namespace bnw

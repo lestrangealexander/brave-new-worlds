@@ -1,4 +1,4 @@
-// Brave New Worlds - the parts of the faceplate: clip panel, note wheel, cards and the strip's switches
+// Texture Lab - the parts of the faceplate: clip panel, note wheel, cards and the strip's switches
 #pragma once
 
 #include "../PluginProcessor.h"
@@ -53,7 +53,7 @@ private:
 class ClipPanel final : public juce::Component
 {
 public:
-    explicit ClipPanel (BraveNewWorldsProcessor&);
+    explicit ClipPanel (TextureLabProcessor&);
     ActionPill capture { "CAPTURE", 11.0f, 1.4f, true };
     std::function<void()> onBrowse;                       // the drop box was clicked
     std::function<void (const juce::String&)> onMessage;
@@ -80,14 +80,14 @@ private:
     static constexpr float bx = 14, by = 50, bw = 248, bh = 86;
     static juce::Rectangle<int> box() { return { 14, 188, 248, 46 }; }
     static juce::Rectangle<int> removeArea() { return { 196, 141, 66, 20 }; }
-    BraveNewWorldsProcessor& proc; std::map<juce::uint64, std::vector<float>> outlines; int dragging = -1, dropping = 0, dropOn = -1, hover = -1; bool overCross = false;
+    TextureLabProcessor& proc; std::map<juce::uint64, std::vector<float>> outlines; int dragging = -1, dropping = 0, dropOn = -1, hover = -1; bool overCross = false;
 };
 
 /** The notes heard, around the circle of fifths. Click one to add or remove it. */
 class NoteWheel final : public juce::Component
 {
 public:
-    NoteWheel (BraveNewWorldsProcessor& p, ClipPanel& c) : proc (p), panel (c) {}
+    NoteWheel (TextureLabProcessor& p, ClipPanel& c) : proc (p), panel (c) {}
     void paint (juce::Graphics&) override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override { hover = -1; repaint(); }
@@ -95,7 +95,7 @@ public:
     static juce::Point<float> labelCentre (int place) { return polar (124, 124, 104, 30.0f * (float) place); }
 private:
     int placeAt (juce::Point<float>) const;
-    BraveNewWorldsProcessor& proc; ClipPanel& panel; int hover = -1;
+    TextureLabProcessor& proc; ClipPanel& panel; int hover = -1;
 };
 
 /** DRAG: pull it onto the timeline, or click it to save the WAV. */
@@ -120,7 +120,7 @@ private:
 class CardView final : public juce::Component
 {
 public:
-    CardView (BraveNewWorldsProcessor&, int place);
+    CardView (TextureLabProcessor&, int place);
     int card() const;
     void refresh();
     void paint (juce::Graphics&) override;
@@ -134,7 +134,7 @@ public:
     std::function<void (const juce::String&)> onMessage;
 private:
     static juce::Rectangle<float> wave() { return { 10.0f, 47.0f, 129.0f, 72.0f }; }
-    BraveNewWorldsProcessor& proc; int place; float gainAtDown = 0;
+    TextureLabProcessor& proc; int place; float gainAtDown = 0;
 };
 
 /** One line that says what just happened, then fades. */

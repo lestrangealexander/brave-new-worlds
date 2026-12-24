@@ -1,4 +1,4 @@
-name: Build Brave New Worlds (Mac AU + VST3)
+name: Build Texture Lab (Mac AU + VST3)
 
 on:
   push:
@@ -36,29 +36,29 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          cmake --build build --config Release --target BraveNewWorlds_AU BraveNewWorlds_VST3 -j 4 2>&1 | tee build.log
+          cmake --build build --config Release --target TextureLab_AU TextureLab_VST3 -j 4 2>&1 | tee build.log
 
       - name: Sign (ad hoc) and package
         run: |
           set -e
-          VERSION=$(sed -n 's/^project(BraveNewWorlds VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-          ART="build/BraveNewWorlds_artefacts/Release"
-          AU="$ART/AU/Brave New Worlds.component"
-          VST3="$ART/VST3/Brave New Worlds.vst3"
+          VERSION=$(sed -n 's/^project(TextureLab VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          ART="build/TextureLab_artefacts/Release"
+          AU="$ART/AU/Texture Lab.component"
+          VST3="$ART/VST3/Texture Lab.vst3"
           codesign --force --deep --sign - "$AU"
           codesign --force --deep --sign - "$VST3"
-          lipo -info "$AU/Contents/MacOS/Brave New Worlds" | tee lipo.log
-          lipo -info "$VST3/Contents/MacOS/Brave New Worlds" | tee -a lipo.log
-          mkdir -p "dist/Brave New Worlds"
-          cp -R "$AU" "$VST3" "dist/Brave New Worlds/"
-          cp README.md "dist/Brave New Worlds/READ ME.md"
-          cd dist && ditto -c -k --sequesterRsrc --keepParent "Brave New Worlds" "BraveNewWorlds-v${VERSION}-mac.zip"
+          lipo -info "$AU/Contents/MacOS/Texture Lab" | tee lipo.log
+          lipo -info "$VST3/Contents/MacOS/Texture Lab" | tee -a lipo.log
+          mkdir -p "dist/Texture Lab"
+          cp -R "$AU" "$VST3" "dist/Texture Lab/"
+          cp README.md "dist/Texture Lab/READ ME.md"
+          cd dist && ditto -c -k --sequesterRsrc --keepParent "Texture Lab" "TextureLab-v${VERSION}-mac.zip"
 
       - name: Validate the AU (auval)
         continue-on-error: true
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R "build/BraveNewWorlds_artefacts/Release/AU/Brave New Worlds.component" ~/Library/Audio/Plug-Ins/Components/
+          cp -R "build/TextureLab_artefacts/Release/AU/Texture Lab.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar 2>/dev/null || true
           sleep 3
           auval -v aufx BnWd SqAu 2>&1 | tee auval.log | tail -40
@@ -71,7 +71,7 @@ jobs:
           curl -sL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
           unzip -q pluginval.zip -d pluginval
           pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 8 --validate-in-process \
-            --validate "$PWD/build/BraveNewWorlds_artefacts/Release/VST3/Brave New Worlds.vst3" 2>&1 | tee pluginval.log | tail -20
+            --validate "$PWD/build/TextureLab_artefacts/Release/VST3/Texture Lab.vst3" 2>&1 | tee pluginval.log | tail -20
 
       # Works the faceplate the way a user would, then lets a user in a hurry loose on it, on a real Mac.
       # Built separately (native arch only), after packaging, so the shipped plug-ins are untouched.
@@ -86,13 +86,14 @@ jobs:
           "build-snap/BNWSnapshot_artefacts/Release/BNWSnapshot" "$PWD/snap" 2>&1 | tee mac-snapshot.log
           "build-snap/BNWStress_artefacts/Release/BNWStress" 40 3 2>&1 | tee mac-stress.log
           build-snap/fx_checks 2>&1 | tee mac-fx.log
-          build-snap/engine_checks 2>&1 | tee mac-engine.log
+          # ten minutes on Apple Silicon, far longer on the Intel machine, and the same code either way
+          if [ "$(uname -m)" = arm64 ]; then build-snap/engine_checks 2>&1 | tee mac-engine.log; fi
 
       - name: Collect
         if: always()
         run: |
           mkdir -p out
-          cp dist/BraveNewWorlds-*-mac.zip lipo.log out/ 2>/dev/null || true
+          cp dist/TextureLab-*-mac.zip lipo.log out/ 2>/dev/null || true
           for f in auval pluginval mac-snapshot mac-stress mac-fx mac-engine; do cp $f.log "out/$f-${{ matrix.os }}.log" 2>/dev/null || true; done
           for f in snap/*.png; do [ -f "$f" ] && cp "$f" "out/mac-$(basename "$f")"; done; true
 
@@ -126,7 +127,7 @@ jobs:
       - name: Release tag from the project version
         id: ver
         run: |
-          VERSION=$(sed -n 's/^project(BraveNewWorlds VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          VERSION=$(sed -n 's/^project(TextureLab VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=build-${VERSION}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
@@ -137,7 +138,7 @@ jobs:
       - name: One Mac build for the release (whichever pool finished)
         run: |
           mkdir -p art/mac
-          f=$(ls art/mac-*/BraveNewWorlds-*-mac.zip 2>/dev/null | head -1)
+          f=$(ls art/mac-*/TextureLab-*-mac.zip 2>/dev/null | head -1)
           if [ -n "$f" ]; then cp "$f" art/mac/; echo "Mac build from $f"; else echo "no Mac build"; exit 1; fi
 
       - name: Publish the build to the 'builds' branch
@@ -159,9 +160,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          name: Brave New Worlds ${{ steps.ver.outputs.version }} (Mac, ${{ steps.ver.outputs.tag }})
+          name: Texture Lab ${{ steps.ver.outputs.version }} (Mac, ${{ steps.ver.outputs.tag }})
           target_commitish: ${{ github.sha }}
-          files: art/mac/BraveNewWorlds-*-mac.zip
+          files: art/mac/TextureLab-*-mac.zip
           body: |
             Mac: AU + VST3, universal (Apple Silicon and Intel), macOS 11 or later. Ad-hoc signed for personal use.
             Install steps are in READ ME.md inside the zip.

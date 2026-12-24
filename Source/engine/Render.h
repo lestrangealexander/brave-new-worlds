@@ -1,4 +1,4 @@
-// Brave New Worlds - the engine's front door. The heavy code compiles once, in Render.cpp, with its own flags.
+// Texture Lab - the engine's front door. The heavy code compiles once, in Render.cpp, with its own flags.
 #pragma once
 #include "Types.h"
 

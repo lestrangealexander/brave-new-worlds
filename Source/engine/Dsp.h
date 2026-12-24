@@ -1,4 +1,4 @@
-// Brave New Worlds - building blocks. Plain C++17, no framework, so the tools and the plugin share it.
+// Texture Lab - building blocks. Plain C++17, no framework, so the tools and the plugin share it.
 #pragma once
 #include <algorithm>
 #include <atomic>

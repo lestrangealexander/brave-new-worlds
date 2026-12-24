@@ -1,4 +1,4 @@
-// Brave New Worlds - processor: the session, what gets rendered and when, auditioning, capture and saving
+// Texture Lab - processor: the session, what gets rendered and when, auditioning, capture and saving
 #include "PluginProcessor.h"
 #include "ParamText.h"
 #include "PluginEditor.h"
@@ -19,16 +19,16 @@ struct Hash
 };
 
 /** Settings shared by every instance. Opened when needed rather than kept, so nothing outlives the host. */
-juce::PropertiesFile::Options globals()
+juce::PropertiesFile::Options globals (const char* name = "Texture Lab")
 {
-    juce::PropertiesFile::Options o; o.applicationName = "Brave New Worlds"; o.filenameSuffix = ".settings"; o.folderName = "Sound Aquarium"; o.osxLibrarySubFolder = "Application Support"; return o;
+    juce::PropertiesFile::Options o; o.applicationName = name; o.filenameSuffix = ".settings"; o.folderName = "Sound Aquarium"; o.osxLibrarySubFolder = "Application Support"; return o;
 }
 
 float knobGain (float db) { return juce::Decibels::decibelsToGain (db); }
 } // namespace
 
 //==============================================================================
-juce::AudioProcessorValueTreeState::ParameterLayout BraveNewWorldsProcessor::layout()
+juce::AudioProcessorValueTreeState::ParameterLayout TextureLabProcessor::layout()
 {
     using Float = juce::AudioParameterFloat; using Choice = juce::AudioParameterChoice; using Bool = juce::AudioParameterBool;
     const auto percent = [] (float v, int) { return juce::String (juce::roundToInt (v * 100.0f)) + "%"; };
@@ -66,7 +66,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout BraveNewWorldsProcessor::lay
     return l;
 }
 
-BraveNewWorldsProcessor::BraveNewWorldsProcessor()
+TextureLabProcessor::TextureLabProcessor()
     : juce::AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true).withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "BNW", layout())
 {
@@ -79,21 +79,21 @@ BraveNewWorldsProcessor::BraveNewWorldsProcessor()
     startTimerHz (30);
 }
 
-BraveNewWorldsProcessor::~BraveNewWorldsProcessor()
+TextureLabProcessor::~TextureLabProcessor()
 {
     stopTimer();
     farm.reset();
 }
 
 //============================================================================== host
-bool BraveNewWorldsProcessor::isBusesLayoutSupported (const BusesLayout& b) const
+bool TextureLabProcessor::isBusesLayoutSupported (const BusesLayout& b) const
 {
     const auto in = b.getMainInputChannelSet(), out = b.getMainOutputChannelSet();
     if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo()) return false;
     return in == out || (in == juce::AudioChannelSet::mono() && out == juce::AudioChannelSet::stereo());
 }
 
-void BraveNewWorldsProcessor::prepareToPlay (double sampleRate, int)
+void TextureLabProcessor::prepareToPlay (double sampleRate, int)
 {
     capturing.store (false); tapeUsed.store (0);
     tape.setSize (2, (int) std::ceil ((kMaxClipSeconds + 0.5) * sampleRate)); tape.clear();
@@ -103,7 +103,7 @@ void BraveNewWorldsProcessor::prepareToPlay (double sampleRate, int)
     active.reset (sampleRate, 0.02); active.setCurrentAndTargetValue (raw (ParamIDs::bypass) > 0.5f ? 0.0f : 1.0f);
 }
 
-void BraveNewWorldsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void TextureLabProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     const juce::ScopedNoDenormals fast;
     const int n = buffer.getNumSamples(), ins = getTotalNumInputChannels(), outs = getTotalNumOutputChannels();
@@ -148,18 +148,18 @@ void BraveNewWorldsProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     }
 }
 
-FxSettings BraveNewWorldsProcessor::fxSettings (double tempo) const
+FxSettings TextureLabProcessor::fxSettings (double tempo) const
 {
     FxSettings f; f.drive = raw (ParamIDs::drive); f.filter = raw (ParamIDs::filter); f.phaser = raw (ParamIDs::phaser); f.chorus = raw (ParamIDs::chorus); f.reverb = raw (ParamIDs::reverb); f.delay = raw (ParamIDs::delay);
     f.delaySeconds = kDelayBeats[juce::jlimit (0, (int) std::size (kDelayBeats) - 1, juce::roundToInt (raw (ParamIDs::delayTime)))] * 60.0 / tempo; return f;
 }
 
 //============================================================================== the session
-int BraveNewWorldsProcessor::mode() const { return raw (ParamIDs::mode) > 0.5f ? 1 : 0; }
-double BraveNewWorldsProcessor::bars() const { const int m = mode(); return kBars[m][juce::jlimit (0, 4, juce::roundToInt (raw (ParamIDs::bars[m])))]; }
-double BraveNewWorldsProcessor::lengthStep() const { return juce::jmin (1.0, totalBeats() / (2.0 * juce::jmax (1, (int) doc.clips.size()))); }
+int TextureLabProcessor::mode() const { return raw (ParamIDs::mode) > 0.5f ? 1 : 0; }
+double TextureLabProcessor::bars() const { const int m = mode(); return kBars[m][juce::jlimit (0, 4, juce::roundToInt (raw (ParamIDs::bars[m])))]; }
+double TextureLabProcessor::lengthStep() const { return juce::jmin (1.0, totalBeats() / (2.0 * juce::jmax (1, (int) doc.clips.size()))); }
 
-juce::String BraveNewWorldsProcessor::addClip (const juce::File& file, int replace)
+juce::String TextureLabProcessor::addClip (const juce::File& file, int replace)
 {
     juce::AudioFormatManager formats; formats.registerBasicFormats();
     std::unique_ptr<juce::AudioFormatReader> r (formats.createReaderFor (file));
@@ -171,7 +171,7 @@ juce::String BraveNewWorldsProcessor::addClip (const juce::File& file, int repla
     return addClip (std::move (b), r->sampleRate, file.getFileNameWithoutExtension(), replace);
 }
 
-juce::String BraveNewWorldsProcessor::addClip (Buf b, double fs, const juce::String& name, int replace)
+juce::String TextureLabProcessor::addClip (Buf b, double fs, const juce::String& name, int replace)
 {
     if (replace < 0 && (int) doc.clips.size() >= Session::kMaxClips) return "All six moves are in use";
     // trim to where the sound starts and stops
@@ -197,21 +197,21 @@ juce::String BraveNewWorldsProcessor::addClip (Buf b, double fs, const juce::Str
     edited(); return cut ? "Used the first " + juce::String (juce::roundToInt (kMaxClipSeconds)) + " seconds of " + made->name : juce::String();
 }
 
-void BraveNewWorldsProcessor::removeClip (int i)
+void TextureLabProcessor::removeClip (int i)
 {
     if (! juce::isPositiveAndBelow (i, (int) doc.clips.size())) return;
     if (doc.clips.size() == 1) { stopPlaying(); const juce::ScopedLock hold (resultLock); results = {}; }
     { const juce::ScopedLock hold (docLock); doc.clips.erase (doc.clips.begin() + i); doc.selected = juce::jlimit (0, juce::jmax (0, (int) doc.clips.size() - 1), i - 1); }
     edited();
 }
-void BraveNewWorldsProcessor::selectClip (int i) { if (juce::isPositiveAndBelow (i, (int) doc.clips.size()) && i != doc.selected) { doc.selected = i; changed(); } }
-void BraveNewWorldsProcessor::toggleNote (int i, int pc)
+void TextureLabProcessor::selectClip (int i) { if (juce::isPositiveAndBelow (i, (int) doc.clips.size()) && i != doc.selected) { doc.selected = i; changed(); } }
+void TextureLabProcessor::toggleNote (int i, int pc)
 {
     if (! juce::isPositiveAndBelow (i, (int) doc.clips.size()) || ! juce::isPositiveAndBelow (pc, 12)) return;
     { const juce::ScopedLock hold (docLock); auto& on = doc.clips[(size_t) i].on; on[(size_t) pc] = ! on[(size_t) pc]; if (std::none_of (on.begin(), on.end(), [] (bool b) { return b; })) on[(size_t) pc] = true; }
     edited();
 }
-void BraveNewWorldsProcessor::moveDivider (int i, double beat)
+void TextureLabProcessor::moveDivider (int i, double beat)
 {
     const int held = (int) doc.clips.size(); if (i < 0 || i + 1 >= held) return; const double total = totalBeats(), step = lengthStep(); double sum = 0; for (int k = 0; k < held; ++k) sum += doc.clips[(size_t) k].len;
     std::vector<double> len; for (int k = 0; k < held; ++k) len.push_back (doc.clips[(size_t) k].len / sum * total);
@@ -222,31 +222,31 @@ void BraveNewWorldsProcessor::moveDivider (int i, double beat)
     edited();
 }
 
-void BraveNewWorldsProcessor::regenerate()
+void TextureLabProcessor::regenerate()
 {
     const int m = mode(), p = doc.page[(size_t) m];
     { const juce::ScopedLock hold (docLock); for (int i = p * 6; i < p * 6 + 6; ++i) if (auto& c = doc.cards[(size_t) m][(size_t) i]; ! c.locked) ++c.seed; }
     if (! doc.clips.empty()) refreshRenders (contentKey (m));
     edited();
 }
-void BraveNewWorldsProcessor::setPage (int p) { const auto m = (size_t) mode(); if (doc.page[m] != p) { { const juce::ScopedLock hold (docLock); doc.page[m] = juce::jlimit (0, kRecipes / 6 - 1, p); } if (! doc.clips.empty()) refreshRenders (contentKey ((int) m)); edited(); } }
-void BraveNewWorldsProcessor::toggleLock (int i) { { const juce::ScopedLock hold (docLock); auto& c = doc.cards[(size_t) mode()][(size_t) i]; c.locked = ! c.locked; } edited(); }
-void BraveNewWorldsProcessor::toggleStack (int i)
+void TextureLabProcessor::setPage (int p) { const auto m = (size_t) mode(); if (doc.page[m] != p) { { const juce::ScopedLock hold (docLock); doc.page[m] = juce::jlimit (0, kRecipes / 6 - 1, p); } if (! doc.clips.empty()) refreshRenders (contentKey ((int) m)); edited(); } }
+void TextureLabProcessor::toggleLock (int i) { { const juce::ScopedLock hold (docLock); auto& c = doc.cards[(size_t) mode()][(size_t) i]; c.locked = ! c.locked; } edited(); }
+void TextureLabProcessor::toggleStack (int i)
 {
     { const juce::ScopedLock hold (docLock); auto& c = doc.cards[(size_t) mode()][(size_t) i]; c.stacked = ! c.stacked; }
     if (playingCard >= 0 && playingMode == mode()) startPlaying (playingCard, true);
     edited();
 }
-void BraveNewWorldsProcessor::setCardGain (int i, float db)
+void TextureLabProcessor::setCardGain (int i, float db)
 {
     { const juce::ScopedLock hold (docLock); doc.cards[(size_t) mode()][(size_t) i].gainDb = juce::jlimit (-24.0f, 6.0f, db); }
     if (isSounding (i)) startPlaying (playingCard, true);
     edited();
 }
-int BraveNewWorldsProcessor::stackSize() const { const auto& c = doc.cards[(size_t) mode()]; return (int) std::count_if (c.begin(), c.end(), [] (const Card& k) { return k.stacked; }); }
+int TextureLabProcessor::stackSize() const { const auto& c = doc.cards[(size_t) mode()]; return (int) std::count_if (c.begin(), c.end(), [] (const Card& k) { return k.stacked; }); }
 
 //============================================================================== rendering
-juce::uint64 BraveNewWorldsProcessor::contentKey (int m) const
+juce::uint64 TextureLabProcessor::contentKey (int m) const
 {
     if (doc.clips.empty()) return 0;
     Hash h; h.add ((juce::uint64) m); h.add ((double) raw (m == 0 ? ParamIDs::intensity : ParamIDs::density));
@@ -256,16 +256,16 @@ juce::uint64 BraveNewWorldsProcessor::contentKey (int m) const
     for (auto& c : doc.clips) { h.add (c.clip->id); juce::uint64 mask = 0; for (size_t p = 0; p < 12; ++p) if (c.on[p]) mask |= 1ull << p; h.add (mask); h.add (c.len / sum); }
     return h.h;
 }
-juce::uint64 BraveNewWorldsProcessor::cardKey (int m, int r, juce::uint64 content) const { Hash h; h.add (content); h.add ((juce::uint64) r); h.add ((juce::uint64) doc.cards[(size_t) m][(size_t) r].seed); return h.h; }
+juce::uint64 TextureLabProcessor::cardKey (int m, int r, juce::uint64 content) const { Hash h; h.add (content); h.add ((juce::uint64) r); h.add ((juce::uint64) doc.cards[(size_t) m][(size_t) r].seed); return h.h; }
 
-Settings BraveNewWorldsProcessor::settingsFor (int m, int r) const
+Settings TextureLabProcessor::settingsFor (int m, int r) const
 {
     Settings s; s.mode = m == 0 ? Mode::riser : Mode::texture; s.recipe = r; s.seed = doc.cards[(size_t) m][(size_t) r].seed; s.fs = rate.load() > 0 ? rate.load() : 48000.0; s.bpm = steadyBpm; s.beatsPerBar = hostBeats.load();
     s.bars = kBars[m][juce::jlimit (0, 4, juce::roundToInt (raw (ParamIDs::bars[m])))]; s.amount = raw (m == 0 ? ParamIDs::intensity : ParamIDs::density);
     s.openEnd = raw (ParamIDs::end[m]) > 0.5f; return s;
 }
 
-std::shared_ptr<const std::vector<Chord>> BraveNewWorldsProcessor::chordsForRender (int)
+std::shared_ptr<const std::vector<Chord>> TextureLabProcessor::chordsForRender (int)
 {
     const double fs = rate.load() > 0 ? rate.load() : 48000.0; auto out = std::make_shared<std::vector<Chord>>(); std::map<juce::uint64, std::pair<double, std::shared_ptr<const Buf>>> keep;
     for (auto& c : doc.clips)
@@ -277,13 +277,13 @@ std::shared_ptr<const std::vector<Chord>> BraveNewWorldsProcessor::chordsForRend
     resampled = std::move (keep); return out;
 }
 
-void BraveNewWorldsProcessor::refreshRenders (juce::uint64 content)
+void TextureLabProcessor::refreshRenders (juce::uint64 content)
 {
     lastContent = pendingContent = content; const int m = mode(); if (doc.clips.empty()) { farm->want ({}); return; }
     std::vector<int> order; if (playingCard >= 0 && playingMode == m) for (int p : partners (playingCard)) order.push_back (p);
     const int page = doc.page[(size_t) m]; for (int i = 0; i < 6; ++i) order.push_back (page * 6 + i); for (int i = 0; i < kRecipes; ++i) if (doc.cards[(size_t) m][(size_t) i].stacked) order.push_back (i);
-    // the other page is made ready too, unless the cards are so long that it would cost a lot of memory for nothing
-    if (totalBeats() * 60.0 / steadyBpm < 40.0) for (int i = 0; i < kRecipes; ++i) order.push_back (i);
+    // the other pages are made ready too, unless the cards are so long that it would cost a lot of memory for nothing
+    if (totalBeats() * 60.0 / steadyBpm < 25.0) for (int i = 0; i < kRecipes; ++i) order.push_back (i);
     else for (int i = 0; i < kRecipes; ++i) if (std::find (order.begin(), order.end(), i) == order.end()) { const juce::ScopedLock hold (resultLock); if (auto& have = results[(size_t) (m * kRecipes + i)]; have != nullptr && have->key != cardKey (m, i, content)) have.reset(); }
     std::vector<RenderFarm::Job> jobs; std::shared_ptr<const std::vector<Chord>> chords; std::array<bool, kRecipes> had {};
     for (int r : order)
@@ -294,23 +294,23 @@ void BraveNewWorldsProcessor::refreshRenders (juce::uint64 content)
     farm->want (std::move (jobs));
 }
 
-BraveNewWorldsProcessor::CardState BraveNewWorldsProcessor::cardState (int r) const
+TextureLabProcessor::CardState TextureLabProcessor::cardState (int r) const
 {
     if (doc.clips.empty()) return CardState::empty; const int m = mode();
     { const juce::ScopedLock hold (resultLock); if (auto& have = results[(size_t) (m * kRecipes + r)]; have != nullptr && have->key == cardKey (m, r, contentKey (m))) return CardState::ready; }
     return farm->isBusyWith (m * kRecipes + r) ? CardState::rendering : CardState::waiting;
 }
-std::shared_ptr<const Rendered> BraveNewWorldsProcessor::cardAudio (int r) const { if (doc.clips.empty()) return nullptr; const juce::ScopedLock hold (resultLock); return results[(size_t) (mode() * kRecipes + r)]; }
-bool BraveNewWorldsProcessor::allReady() const { const int p = doc.page[(size_t) mode()]; for (int i = p * 6; i < p * 6 + 6; ++i) if (cardState (i) != CardState::ready) return false; return true; }
+std::shared_ptr<const Rendered> TextureLabProcessor::cardAudio (int r) const { if (doc.clips.empty()) return nullptr; const juce::ScopedLock hold (resultLock); return results[(size_t) (mode() * kRecipes + r)]; }
+bool TextureLabProcessor::allReady() const { const int p = doc.page[(size_t) mode()]; for (int i = p * 6; i < p * 6 + 6; ++i) if (cardState (i) != CardState::ready) return false; return true; }
 
 //============================================================================== playing
-std::vector<int> BraveNewWorldsProcessor::partners (int card) const
+std::vector<int> TextureLabProcessor::partners (int card) const
 {
     const auto& c = doc.cards[(size_t) mode()]; if (! c[(size_t) card].stacked) return { card };
     std::vector<int> v; for (int i = 0; i < kRecipes; ++i) if (c[(size_t) i].stacked) v.push_back (i); return v;
 }
 
-std::shared_ptr<const Buf> BraveNewWorldsProcessor::mixOf (const std::vector<int>& cards, double& fs) const
+std::shared_ptr<const Buf> TextureLabProcessor::mixOf (const std::vector<int>& cards, double& fs) const
 {
     const auto m = (size_t) mode(); auto out = std::make_shared<Buf>(); fs = 0;
     // AG: a riser peaks as loud as your clip does; a texture sits 3 dB under it
@@ -323,31 +323,32 @@ std::shared_ptr<const Buf> BraveNewWorldsProcessor::mixOf (const std::vector<int
     const float top = peak (*out); if (top > 0.891f) out->gain (0.891f / top); return out;
 }
 
-void BraveNewWorldsProcessor::startPlaying (int card, bool keep)
+void TextureLabProcessor::startPlaying (int card, bool keep)
 {
     double fs = 0; auto sound = mixOf (partners (card), fs); if (sound->size() == 0 || std::abs (fs - rate.load()) > 0.5) return;
     auto set = std::make_unique<PlaySet>(); const auto body = (size_t) std::llround (totalBeats() * 60.0 / steadyBpm * fs); set->sound = std::move (sound); set->keepPosition = keep;
     playingCard = card; playingMode = mode(); playingLength = juce::jmin (body, set->sound->size()); if (! keep) askedToPlayAt = juce::Time::getMillisecondCounterHiRes(); lastAg = raw (ParamIDs::autoGain); player.play (std::move (set)); changed();
 }
-void BraveNewWorldsProcessor::togglePlay (int card) { if (isSounding (card)) stopPlaying(); else if (cardAudio (card) != nullptr) startPlaying (card, false); }
-void BraveNewWorldsProcessor::stopPlaying() { player.stop(); playingCard = -1; changed(); }
-bool BraveNewWorldsProcessor::isSounding (int card) const
+void TextureLabProcessor::togglePlay (int card) { if (isSounding (card)) stopPlaying(); else if (cardAudio (card) != nullptr) startPlaying (card, false); }
+void TextureLabProcessor::stopPlaying() { player.stop(); playingCard = -1; changed(); }
+bool TextureLabProcessor::isSounding (int card) const
 {
     if (playingCard < 0 || playingMode != mode()) return false; if (card == playingCard) return true;
     const auto& c = doc.cards[(size_t) playingMode]; return c[(size_t) playingCard].stacked && c[(size_t) card].stacked;
 }
-double BraveNewWorldsProcessor::playPosition() const { return playingCard < 0 || playingLength == 0 ? -1.0 : (double) player.position() / (double) playingLength; }
-bool BraveNewWorldsProcessor::hostIsAsleep() const { return playingCard >= 0 && juce::Time::getMillisecondCounterHiRes() - askedToPlayAt > 600.0 && juce::Time::getMillisecondCounter() - lastBlockAt.load() > 600u; }
+double TextureLabProcessor::playPosition() const { return playingCard < 0 || playingLength == 0 ? -1.0 : (double) player.position() / (double) playingLength; }
+bool TextureLabProcessor::hostIsAsleep() const { return playingCard >= 0 && juce::Time::getMillisecondCounterHiRes() - askedToPlayAt > 600.0 && juce::Time::getMillisecondCounter() - lastBlockAt.load() > 600u; }
 
 //============================================================================== files
-juce::File BraveNewWorldsProcessor::audioFolder()
+juce::File TextureLabProcessor::audioFolder()
 {
-    const auto chosen = juce::PropertiesFile (globals()).getValue ("audioFolder"); if (juce::File::isAbsolutePath (chosen)) if (const juce::File f (chosen); f.isDirectory()) return f;
-    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Sound Aquarium").getChildFile ("Brave New Worlds");
+    auto chosen = juce::PropertiesFile (globals()).getValue ("audioFolder"); if (chosen.isEmpty()) chosen = juce::PropertiesFile (globals ("Brave New Worlds")).getValue ("audioFolder"); // a folder chosen under the old name still counts
+    if (juce::File::isAbsolutePath (chosen)) if (const juce::File f (chosen); f.isDirectory()) return f;
+    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Sound Aquarium").getChildFile ("Texture Lab");
 }
-void BraveNewWorldsProcessor::setAudioFolder (const juce::File& f) { juce::PropertiesFile p (globals()); p.setValue ("audioFolder", f.getFullPathName()); p.saveIfNeeded(); }
+void TextureLabProcessor::setAudioFolder (const juce::File& f) { juce::PropertiesFile p (globals()); p.setValue ("audioFolder", f.getFullPathName()); p.saveIfNeeded(); }
 
-juce::File BraveNewWorldsProcessor::exportCard (int card, juce::String& problem)
+juce::File TextureLabProcessor::exportCard (int card, juce::String& problem)
 {
     const auto who = partners (card); for (int i : who) if (cardState (i) != CardState::ready) { problem = "Still rendering, try again in a moment"; return {}; }
     double fs = 0; const auto dry = mixOf (who, fs); if (dry->size() == 0) { problem = "Nothing to save yet"; return {}; }
@@ -368,8 +369,8 @@ juce::File BraveNewWorldsProcessor::exportCard (int card, juce::String& problem)
 }
 
 //============================================================================== capture
-void BraveNewWorldsProcessor::startCapture() { if (rate.load() <= 0) return; tapeUsed.store (0); captureMeter.store (0.0f); capturing.store (true); changed(); }
-juce::String BraveNewWorldsProcessor::finishCapture()
+void TextureLabProcessor::startCapture() { if (rate.load() <= 0) return; tapeUsed.store (0); captureMeter.store (0.0f); capturing.store (true); changed(); }
+juce::String TextureLabProcessor::finishCapture()
 {
     capturing.store (false); changed(); const int n = tapeUsed.load(); if (n < 64) return "No audio reached the plugin. Is the track playing?";
     Buf b ((size_t) n); std::copy_n (tape.getReadPointer (0), n, b.l.begin()); std::copy_n (tape.getReadPointer (1), n, b.r.begin()); if (peak (b) < 0.001f) return "Only silence came through. Is the track playing?";
@@ -377,7 +378,7 @@ juce::String BraveNewWorldsProcessor::finishCapture()
 }
 
 //============================================================================== housekeeping
-void BraveNewWorldsProcessor::timerCallback()
+void TextureLabProcessor::timerCallback()
 {
     player.tidy();
     // follow the host's tempo once it holds still, so a tempo ramp doesn't re-render everything all the way along
@@ -401,7 +402,7 @@ void BraveNewWorldsProcessor::timerCallback()
     if (playingCard >= 0 && ! player.isPlaying() && juce::Time::getMillisecondCounterHiRes() - askedToPlayAt > 300.0 && ! hostIsAsleep()) { playingCard = -1; changed(); }
 }
 
-juce::ValueTree BraveNewWorldsProcessor::sessionTree() const
+juce::ValueTree TextureLabProcessor::sessionTree() const
 {
     juce::ValueTree t ("SESSION"); t.setProperty ("selected", doc.selected, nullptr); t.setProperty ("pageR", doc.page[0], nullptr); t.setProperty ("pageT", doc.page[1], nullptr);
     for (auto& c : doc.clips) { juce::ValueTree k ("CLIP"); k.setProperty ("name", c.clip->name, nullptr); k.setProperty ("len", c.len, nullptr); int mask = 0; for (int p = 0; p < 12; ++p) if (c.on[(size_t) p]) mask |= 1 << p; k.setProperty ("notes", mask, nullptr); k.setProperty ("flac", c.clip->packed, nullptr); t.appendChild (k, nullptr); }
@@ -409,9 +410,9 @@ juce::ValueTree BraveNewWorldsProcessor::sessionTree() const
     return t;
 }
 
-void BraveNewWorldsProcessor::restoreSession (const juce::ValueTree& t)
+void TextureLabProcessor::restoreSession (const juce::ValueTree& t)
 {
-    Session s; s.page = { juce::jlimit (0, 1, (int) t.getProperty ("pageR", 0)), juce::jlimit (0, 1, (int) t.getProperty ("pageT", 0)) };
+    Session s; for (size_t m = 0; m < 2; ++m) s.page[m] = juce::jlimit (0, kRecipes / 6 - 1, (int) t.getProperty (m == 0 ? "pageR" : "pageT", 0));
     for (const auto& k : t)
     {
         if (k.hasType ("CLIP") && (int) s.clips.size() < Session::kMaxClips)
@@ -429,14 +430,14 @@ void BraveNewWorldsProcessor::restoreSession (const juce::ValueTree& t)
     changed();
 }
 
-void BraveNewWorldsProcessor::getStateInformation (juce::MemoryBlock& dest)
+void TextureLabProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto st = apvts.copyState(); st.setProperty ("presetName", presets.currentName, nullptr); st.setProperty ("presetFile", presets.currentFile.getFullPathName(), nullptr); st.setProperty ("uiScale", uiScale.load(), nullptr); st.setProperty ("version", BNW_VERSION_STRING, nullptr);
     { const juce::ScopedLock hold (docLock); st.appendChild (sessionTree(), nullptr); }
     if (auto xml = st.createXml()) copyXmlToBinary (*xml, dest);
 }
 
-void BraveNewWorldsProcessor::setStateInformation (const void* data, int size)
+void TextureLabProcessor::setStateInformation (const void* data, int size)
 {
     const auto xml = getXmlFromBinary (data, size); if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return;
     auto tree = juce::ValueTree::fromXml (*xml); presets.currentName = tree.getProperty ("presetName", "default").toString(); const auto path = tree.getProperty ("presetFile", {}).toString(); presets.currentFile = juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File(); uiScale.store ((float) (double) tree.getProperty ("uiScale", 1.0));
@@ -444,8 +445,8 @@ void BraveNewWorldsProcessor::setStateInformation (const void* data, int size)
     apvts.replaceState (tree);
     // the faceplate reads the session on the message thread, so that is where it changes hands
     if (juce::MessageManager::existsAndIsCurrentThread()) restoreSession (saved);
-    else juce::MessageManager::callAsync ([me = juce::WeakReference<BraveNewWorldsProcessor> (this), saved] { if (me != nullptr) me->restoreSession (saved); });
+    else juce::MessageManager::callAsync ([me = juce::WeakReference<TextureLabProcessor> (this), saved] { if (me != nullptr) me->restoreSession (saved); });
 }
 
-juce::AudioProcessorEditor* BraveNewWorldsProcessor::createEditor() { return new BraveNewWorldsEditor (*this); }
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new BraveNewWorldsProcessor(); }
+juce::AudioProcessorEditor* TextureLabProcessor::createEditor() { return new TextureLabEditor (*this); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new TextureLabProcessor(); }

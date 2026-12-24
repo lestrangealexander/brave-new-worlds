@@ -1,4 +1,4 @@
-# Brave New Worlds
+# Texture Lab
 
 Sound Aquarium Recording. Drop in a chord and it hears the notes, then grows risers and sustained textures
 from it: the clip itself reversed, frozen, smeared and scanned, with vintage Juno-style synths, tuned noise, harp,
@@ -8,17 +8,19 @@ AU and VST3 for Mac (Apple Silicon and Intel, macOS 11 or later).
 
 ## Install
 
-1. Quit your DAW and unzip the download.
-2. In Finder press Cmd-Shift-G and open `~/Library/Audio/Plug-Ins/Components`. Copy **Brave New Worlds.component** in.
-3. Do the same with `~/Library/Audio/Plug-Ins/VST3` and **Brave New Worlds.vst3**.
+1. Quit your DAW and unzip the download. If you have **Brave New Worlds** (this plugin's old name), delete
+   `Brave New Worlds.component` and `Brave New Worlds.vst3` from the two folders below: they share an ID, so only one
+   can be installed. Sessions made with it open in Texture Lab, and its presets are copied over.
+2. In Finder press Cmd-Shift-G and open `~/Library/Audio/Plug-Ins/Components`. Copy **Texture Lab.component** in.
+3. Do the same with `~/Library/Audio/Plug-Ins/VST3` and **Texture Lab.vst3**.
 4. The plugins aren't signed with an Apple developer certificate, so macOS will refuse them until you run this in
    Terminal (one line each):
 
    ```
-   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"Brave New Worlds.component"
-   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"Brave New Worlds.vst3"
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"Texture Lab.component"
+   xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"Texture Lab.vst3"
    ```
-5. Open your DAW. If it isn't listed (Sound Aquarium > Brave New Worlds), rescan plugins. MENU shows the version.
+5. Open your DAW. If it isn't listed (Sound Aquarium > Texture Lab), rescan plugins. MENU shows the version.
 
 Put it on an audio track as an insert.
 
@@ -26,7 +28,11 @@ Put it on an audio track as an insert.
 
 - **Get a chord in.** Drop an audio file on the panel, click the box to choose one, or press CAPTURE, play the track,
   and press again. Up to 8 seconds is used. The wheel shows the notes it heard; click a note to add or remove it.
-- **RISER or TEXTURE.** Twelve sounds each, on two pages. They appear by themselves once there's a chord.
+- **RISER or TEXTURE.** Eighteen sounds each, on three pages. They appear by themselves once there's a chord.
+- **SCAN** is a page of six that play your clip itself, each a different way: GRAINS (a cloud of tiny pieces), SYNC (the
+  clip as a wavetable with oscillator sync), GLASS (the clip bending its own phase, soft FM), VOCODE (its changing tone
+  spoken by Juno saws), STRINGS (it sets off strings tuned to the chord), SKIP (short loops drifting in and out of
+  step). REGENERATE changes where, how fast and which way each one reads the clip.
 - **Add moves.** Drop up to six more chords and the sound moves through all of them. Drag the dividers to change how
   long each lasts. Dropping on a chord replaces it. To take one out, use the cross that appears over it, or REMOVE.
 - **BARS** is the finished length, at the host's tempo, so a one-beat chord can become 2 bars. **END** is CUT or RING OUT
@@ -37,7 +43,7 @@ Put it on an audio track as an insert.
   its level.
 - **REGENERATE** makes new takes of the six showing, except any you've locked. INTENSITY / DENSITY reshapes the takes you
   have.
-- **DRAG** onto the timeline, or click it to save, with the effects as they stand. Files are 24-bit WAVs in `Music/Sound Aquarium/Brave New Worlds`
+- **DRAG** onto the timeline, or click it to save, with the effects as they stand. Files are 24-bit WAVs in `Music/Sound Aquarium/Texture Lab`
   (change it in MENU).
 
 | Knob | What it does |

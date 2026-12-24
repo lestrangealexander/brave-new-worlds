@@ -1,15 +1,15 @@
-// Brave New Worlds - what the engine is asked for: a mode, a recipe, the chords and the knobs.
+// Texture Lab - what the engine is asked for: a mode, a recipe, the chords and the knobs.
 #pragma once
 #include "Analysis.h"
 
 namespace bnw
 {
 enum class Mode { riser, texture };
-constexpr int kRecipes = 12; // per mode: two pages of six
+constexpr int kRecipes = 18, kScanPage = 12; // per mode: three pages of six, the last all played from the clip
 inline const char* recipeName (Mode m, int i)
 {
-    static const char* r[kRecipes] = { "REVERSE", "FREEZE", "CLIMB", "NOISE", "ENDLESS", "HYBRID", "MARIMBA", "HARP", "SCAN", "LONE", "VEIL", "TIDE" };
-    static const char* t[kRecipes] = { "FREEZE", "BOWED", "SHIMMER", "DRONE", "AIR", "DRIFT", "MARIMBA", "HARP", "SCAN", "LONE", "VEIL", "TIDE" };
+    static const char* r[kRecipes] = { "REVERSE", "FREEZE", "CLIMB", "NOISE", "ENDLESS", "HYBRID", "MARIMBA", "HARP", "SCAN", "LONE", "VEIL", "TIDE", "GRAINS", "SYNC", "GLASS", "VOCODE", "STRINGS", "SKIP" };
+    static const char* t[kRecipes] = { "FREEZE", "BOWED", "SHIMMER", "DRONE", "AIR", "DRIFT", "MARIMBA", "HARP", "SCAN", "LONE", "VEIL", "TIDE", "GRAINS", "SYNC", "GLASS", "VOCODE", "STRINGS", "SKIP" };
     return m == Mode::riser ? r[i] : t[i];
 }
 

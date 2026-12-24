@@ -1,4 +1,4 @@
-// Brave New Worlds - background rendering
+// Texture Lab - background rendering
 #include "RenderFarm.h"
 #include <juce_core/juce_core.h>
 
@@ -51,7 +51,7 @@ bool RenderFarm::isIdle() const
 
 void RenderFarm::work()
 {
-    juce::Thread::setCurrentThreadName ("Brave New Worlds render");
+    juce::Thread::setCurrentThreadName ("Texture Lab render");
     const juce::ScopedNoDenormals fast;
     for (;;)
     {

@@ -5,7 +5,7 @@ if(APPLE)
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Universal binary")
 endif()
 
-project(BraveNewWorlds VERSION 0.2.0 LANGUAGES C CXX)
+project(TextureLab VERSION 0.3.0 LANGUAGES C CXX)
 add_compile_definitions(BNW_VERSION_STRING="${PROJECT_VERSION}")
 
 set(CMAKE_CXX_STANDARD 20)
@@ -36,14 +36,14 @@ endif()
 
 juce_add_binary_data(BNWAssets SOURCES Resources/DMSans-Medium.ttf Resources/DMSans-SemiBold.ttf Resources/DMSans-Bold.ttf Resources/Pegasus.svg)
 
-juce_add_plugin(BraveNewWorlds
+juce_add_plugin(TextureLab
     COMPANY_NAME "Sound Aquarium"
     COMPANY_WEBSITE ""
-    BUNDLE_ID com.soundaquarium.bravenewworlds
+    BUNDLE_ID com.soundaquarium.texturelab
     PLUGIN_MANUFACTURER_CODE SqAu
-    PLUGIN_CODE BnWd
+    PLUGIN_CODE BnWd   # from its first name, Brave New Worlds: kept so sessions made with it still open
     FORMATS ${BNW_FORMATS}
-    PRODUCT_NAME "Brave New Worlds"
+    PRODUCT_NAME "Texture Lab"
     DESCRIPTION "Risers and textures grown from a chord"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
@@ -57,13 +57,13 @@ juce_add_plugin(BraveNewWorlds
 set(BNW_SOURCES Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/RenderFarm.cpp Source/ui/Theme.cpp Source/ui/Widgets.cpp Source/ui/Face.cpp)
 set(BNW_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 
-target_sources(BraveNewWorlds PRIVATE ${BNW_SOURCES})
-target_include_directories(BraveNewWorlds PRIVATE Source)
-target_compile_definitions(BraveNewWorlds PUBLIC ${BNW_DEFS})
+target_sources(TextureLab PRIVATE ${BNW_SOURCES})
+target_include_directories(TextureLab PRIVATE Source)
+target_compile_definitions(TextureLab PUBLIC ${BNW_DEFS})
 # the source puts short statements on one line, which this warning mistakes for a slip
 set(BNW_QUIET $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wno-misleading-indentation>)
-target_compile_options(BraveNewWorlds PRIVATE ${BNW_QUIET})
-target_link_libraries(BraveNewWorlds
+target_compile_options(TextureLab PRIVATE ${BNW_QUIET})
+target_link_libraries(TextureLab
     PRIVATE BNWAssets bnw_engine juce::juce_audio_utils
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 

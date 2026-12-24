@@ -1,4 +1,4 @@
-// Brave New Worlds - loops a card (or a stack) until it's stopped, without ever blocking the audio thread.
+// Texture Lab - loops a card (or a stack) until it's stopped, without ever blocking the audio thread.
 #pragma once
 
 #include "Session.h"
