@@ -1,0 +1,111 @@
+  ok    presets from the old name are copied over, and the originals left
+Texture Lab 0.3.0: faceplate checks
+  ok    1000 x 660 at 100 %
+  ok    six cards, four switches, somewhere to drop a clip
+  ok    follows the host's tempo: 102.0
+wrote bnw_empty.png
+  ok    takes audio files, not others
+  ok    a dropped file becomes the first chord
+        heard Em, -1 cents
+  ok    hears it as Em
+wrote bnw_rendering.png
+  ok    six risers rendered by themselves in 4.4 s
+wrote bnw_riser_one.png
+  ok    a riser ends louder than it starts
+  ok    one card plays alone (31.96 % through)
+  ok    it is heard at the output
+wrote bnw_playing.png
+  ok    starting another stops the first
+  ok    stop is silent
+  ok    play then stop straight away stays stopped
+        slowest audio block 0.79 ms of 5.33
+  ok    a riser is still looping after two times round
+  ok    and it is only the card, sample for sample, all the way (largest stray -150.487 dB)
+  ok    until stop
+  ok    closing FILTER is heard at once while the card plays (-14.1 dB)
+  ok    without making the card again
+  ok    TIME is faint while there's no DELAY
+  ok    and lights up with it
+wrote bnw_effects.png
+        FILTER LP 5.4k, TIME 1/8D, DELAY 60%
+  ok    DRAG prints the effects, still exactly in time
+  ok    and they are in the file
+  ok    which doesn't clip
+  ok    stopping lets the echoes go too
+  ok    FILTER takes typed frequencies
+  ok    TIME and DELAY take typed values
+  ok    all back to zero: the plain card again
+  ok    each new drop joins the sequence
+        Em         Guitar Em
+        F          Guitar F
+        Am         Guitar Am
+        Dm         Guitar Dm
+  ok    hears F, Am and Dm
+  ok    dragging a divider gives the first chord three beats of eight
+  ok    clicking Db on the wheel changes the chord (F to F)
+  ok    clicking it again puts it back
+  ok    re-rendered for the new sequence in 5.1 s
+wrote bnw_riser.png
+  ok    two cards stacked; their DRAG says so
+  ok    dragging down on a stacked waveform turns it down (-6.0 dB)
+  ok    stacked cards play together
+wrote bnw_stack.png
+  ok    REGENERATE gives new takes on this page, except the locked card
+  ok    only those re-render
+  ok    saving mid-render says to wait
+        FREEZE riser Em F Am Dm 102bpm 2 bars.wav
+  ok    DRAG writes a 24-bit stereo WAV exactly two bars long (4.7059 s)
+  ok    peaking at -1.0 dBFS
+        REVERSE+CLIMB riser Em F Am Dm 102bpm 2 bars.wav
+  ok    a stack saves as one WAV
+  ok    saved in the chosen folder
+  ok    clicking DRAG saves and says so
+  ok    BARS 1
+  ok    and REVERB rings on after that (9.21 s)
+  ok    RING OUT runs on past the bar (7.71 s for 2.35)
+  ok    TEXTURE has its own lengths and endings
+  ok    six textures rendered in 13.9 s
+  ok    cards keep their own state in each mode
+wrote bnw_texture.png
+  ok    the loop joins without a step, effects and all
+  ok    four bars exactly
+  ok    sounds 7 to 12 in 10.6 s
+wrote bnw_texture_2.png
+  ok    six textures played from the clip in 11.8 s
+  ok    REGENERATE deals new ones on that page only
+  ok    and they play
+wrote bnw_scan_texture.png
+  ok    and drag out in time
+wrote bnw_scan_riser.png
+  ok    CAPTURE listens
+wrote bnw_capture.png
+  ok    and hears the same chord as the file: Em
+  ok    with the silence before it trimmed
+  ok    capturing silence says so
+  ok    a seventh move is turned away
+wrote bnw_seven.png
+wrote bnw_cross.png
+  ok    the cross takes the first chord out
+  ok    dropping on a chord replaces it
+        session size 0.53 MB
+  ok    chords, notes, lengths, takes, locks and stack all come back
+  ok    and the knobs
+  ok    and the same sound: largest difference -138.474 dB
+  ok    a damaged session is ignored
+  ok    saves a preset
+  ok    loading it restores the knobs and leaves your chords alone
+  ok    a tempo change is followed
+  ok    and the length with it
+  ok    6/8 counts as three quarter notes a bar
+  ok    BYPASS silences the audition
+  ok    the track passes through untouched
+  ok    says so when the DAW isn't running the track
+wrote bnw_asleep.png
+  ok    a 96 kHz session gets 96 kHz files
+  ok    REMOVE works while playing
+  ok    and takes out the last chord, leaving it empty
+  ok    and silent
+wrote bnw_cleared.png
+  ok    ready for the next one
+  ok    the window closes and opens again
+all good

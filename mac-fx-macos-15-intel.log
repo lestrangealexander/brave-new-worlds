@@ -1,0 +1,83 @@
+48000 Hz
+  ok    every knob at zero: sample for sample the card  (0.00)
+  ok    and so is the file  (0.00)
+      DRIVE         -0.4 dB  -1.1 dB  -2.0 dB  -2.7 dB
+  ok    level stays put  (-0.44)
+  ok    loop still joins  (0.11)
+      PHASER        -0.5 dB  -0.6 dB  -0.4 dB  -0.2 dB
+  ok    level stays put  (-0.24)
+  ok    loop still joins  (0.19)
+      CHORUS        -0.3 dB  -0.6 dB  -0.5 dB  -0.5 dB
+  ok    level stays put  (-0.35)
+  ok    loop still joins  (0.33)
+      DELAY         +0.0 dB  +0.2 dB  +0.7 dB  +1.4 dB
+  ok    level stays put  (1.36)
+  ok    loop still joins  (0.19)
+      REVERB        +0.3 dB  +0.5 dB  +0.0 dB  +0.1 dB
+  ok    level stays put  (0.46)
+  ok    loop still joins  (0.30)
+      FILTER low    +0.0 dB  -0.1 dB  -0.9 dB  -7.6 dB
+  ok    loop still joins  (0.52)
+      FILTER high   +0.1 dB  -2.2 dB  -9.9 dB -25.0 dB
+  ok    loop still joins  (0.62)
+44100 Hz
+  ok    every knob at zero: sample for sample the card  (0.00)
+  ok    and so is the file  (0.00)
+      DRIVE         -0.4 dB  -1.1 dB  -2.0 dB  -2.7 dB
+  ok    level stays put  (-0.44)
+  ok    loop still joins  (0.11)
+      PHASER        -0.5 dB  -0.6 dB  -0.4 dB  -0.2 dB
+  ok    level stays put  (-0.23)
+  ok    loop still joins  (0.19)
+      CHORUS        -0.3 dB  -0.6 dB  -0.5 dB  -0.5 dB
+  ok    level stays put  (-0.35)
+  ok    loop still joins  (0.33)
+      DELAY         +0.0 dB  +0.2 dB  +0.7 dB  +1.4 dB
+  ok    level stays put  (1.35)
+  ok    loop still joins  (0.18)
+      REVERB        +0.3 dB  +0.5 dB  +0.0 dB  +0.1 dB
+  ok    level stays put  (0.45)
+  ok    loop still joins  (0.29)
+      FILTER low    +0.0 dB  -0.1 dB  -0.9 dB  -7.6 dB
+  ok    loop still joins  (0.52)
+      FILTER high   +0.1 dB  -2.2 dB  -9.9 dB -25.1 dB
+  ok    loop still joins  (0.61)
+96000 Hz
+  ok    every knob at zero: sample for sample the card  (0.00)
+  ok    and so is the file  (0.00)
+      DRIVE         -0.4 dB  -1.1 dB  -2.0 dB  -2.7 dB
+  ok    level stays put  (-0.44)
+  ok    loop still joins  (0.11)
+      PHASER        -0.5 dB  -0.6 dB  -0.4 dB  -0.2 dB
+  ok    level stays put  (-0.25)
+  ok    loop still joins  (0.21)
+      CHORUS        -0.3 dB  -0.6 dB  -0.5 dB  -0.5 dB
+  ok    level stays put  (-0.35)
+  ok    loop still joins  (0.32)
+      DELAY         +0.0 dB  +0.2 dB  +0.7 dB  +1.4 dB
+  ok    level stays put  (1.38)
+  ok    loop still joins  (0.20)
+      REVERB        +0.3 dB  +0.5 dB  +0.1 dB  +0.1 dB
+  ok    level stays put  (0.46)
+  ok    loop still joins  (0.21)
+      FILTER low    +0.0 dB  -0.1 dB  -0.9 dB  -7.6 dB
+  ok    loop still joins  (0.51)
+      FILTER high   +0.1 dB  -2.2 dB  -9.9 dB -24.9 dB
+  ok    loop still joins  (0.63)
+DRIVE flat out
+  ok    aliases below -85 dB  (-107.24)
+  ok    aliases below -85 dB  (-103.86)
+DELAY
+  ok    first repeat on time, left  (0.44)
+  ok    second on the right  (0.88)
+  ok    RING OUT keeps the repeats  (5.72)
+Turning knobs while it plays
+  ok    DRIVE  (2.35)
+  ok    PHASER  (1.57)
+  ok    CHORUS  (1.00)
+  ok    DELAY  (1.00)
+  ok    REVERB  (1.00)
+  ok    FILTER  (0.87)
+  ok    TIME  (1.42)
+  ok    everything on, live: % of one core  (3.57)
+all good
