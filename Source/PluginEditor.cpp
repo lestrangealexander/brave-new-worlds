@@ -19,14 +19,16 @@ public:
         addMouseListener (&clickAway, true);
         logo = pegasus (col::white);
         place (bypass, { 18, 9, 84, 24 }); bypass.setClickingTogglesState (true); place (menuZone, { 752, 9, 148, 24 }); place (saveZone, { 900, 9, 82, 24 });
-        place (modeBar, { 492, 64, modeBar.neededWidth(), 36 }); place (ag, { 732, 62, 40, 40 }); ag.setClickingTogglesState (true); ag.setTooltip ("Auto gain: matches the new sound's loudness to your clip");
+        place (modeBar, { 492, 64, modeBar.neededWidth(), 36 }); place (ag, { 732, 62, 40, 40 }); ag.setClickingTogglesState (true); ag.setTooltip ("Auto gain: matches the cards' loudness to your clip");
         place (panel, { 28, 146, 276, 248 }); place (wheel, { 316, 146, 248, 248 });
         place (barsBar, { 74, 412, barsBar.neededWidth(), 36 }); place (endBar, { 353, 412, endBar.neededWidth(), 36 }); place (pageBar, { 627, 412, pageBar.neededWidth(), 36 }); place (regenerate, { 823, 412, 149, 36 }); regenerate.setTooltip ("New takes for these six, except the ones you've locked");
         for (int i = 0; i < 6; ++i) { auto* c = cards.add (new CardView (p, i)); place (*c, { 28 + i * 159, 466, 149, 176 }); c->onMessage = [this] (const juce::String& s) { toast.say (s); }; }
         place (toast, { 108, 1, 480, 40 }); toast.setAlwaysOnTop (true);
 
-        knob (output, ParamIDs::output, 828, 82); knob (mix, ParamIDs::mix, 924, 82); knob (clip, ParamIDs::clip, 828, 178); knob (synth, ParamIDs::synth, 828, 262); knob (noise, ParamIDs::noise, 828, 346); knob (space, ParamIDs::space, 924, 178); knob (motion, ParamIDs::motion, 924, 262); knob (tone, ParamIDs::tone, 924, 346);
-        knob (intensity, ParamIDs::intensity, 678, 252); knob (density, ParamIDs::density, 678, 252); mix.slider.setTooltip ("100% is only the new sound; lower brings in your clip. Doesn't change the WAV");
+        // effects over whatever is playing, live; DRAG prints them
+        knob (output, ParamIDs::output, 828, 82, "Level of the card you hear, and of the WAV"); knob (drive, ParamIDs::drive, 924, 82, "Warm saturation, level matched"); knob (filter, ParamIDs::filter, 828, 178, "Left darkens (low-pass), right thins out (high-pass), middle is off"); knob (phaser, ParamIDs::phaser, 924, 178, "Slow stereo phaser");
+        knob (chorus, ParamIDs::chorus, 828, 262, "Juno chorus: I at halfway, on to the faster II"); knob (reverb, ParamIDs::reverb, 924, 262, "Room to wash: louder and longer as you turn"); knob (delay, ParamIDs::delay, 828, 346, "Echoes from side to side, each a little darker: more and longer as you turn"); knob (time, ParamIDs::delayTime, 924, 346, "Gap between the echoes, in time with your session. D is dotted, T is triplet");
+        knob (intensity, ParamIDs::intensity, 678, 252, "How far the riser climbs. Re-makes the cards"); knob (density, ParamIDs::density, 678, 252, "How thick the texture is. Re-makes the cards");
         buttons.add (new juce::AudioProcessorValueTreeState::ButtonAttachment (p.apvts, ParamIDs::bypass, bypass)); buttons.add (new juce::AudioProcessorValueTreeState::ButtonAttachment (p.apvts, ParamIDs::autoGain, ag));
         modeBar.onPick = [this] (int i) { choose (ParamIDs::mode, i); }; barsBar.onPick = [this] (int i) { choose (ParamIDs::bars[proc.mode()], i); }; endBar.onPick = [this] (int i) { choose (ParamIDs::end[proc.mode()], i); }; pageBar.onPick = [this] (int i) { proc.setPage (i); };
         regenerate.onClick = [this] { proc.regenerate(); }; panel.onMessage = [this] (const juce::String& s) { toast.say (s); };
@@ -42,6 +44,7 @@ public:
     void animate()
     {
         const bool moving = proc.playPosition() >= 0, waiting = ! proc.session().clips.empty() && ! proc.allReady(); if (moving || proc.isCapturing()) panel.repaint(); if (moving) wheel.repaint(); if (moving || waiting) for (auto* c : cards) c->repaint(); toast.tick();
+        time.setAlpha (delay.slider.getValue() > 0.0 || time.slider.isMouseOverOrDragging() ? 1.0f : 0.45f); // nothing to time until there's some delay
     }
 
     void paint (juce::Graphics& g) override
@@ -67,17 +70,17 @@ public:
     PillButton bypass { "BYPASS" }; ZoneButton menuZone { "MENU", true, true }, saveZone { "SAVE", false, false };
     SegBar modeBar { { "RISER", "TEXTURE" }, 97, 12.0f, 1.6f }, barsBar { { "", "1", "2", "4", "8" }, 42, 14.0f, 0.0f }, endBar { { "CUT", "RING OUT" }, 88, 11.0f, 1.4f }, pageBar { { juce::String::fromUTF8 ("1\xe2\x80\x93" "6"), juce::String::fromUTF8 ("7\xe2\x80\x93" "12") }, 56, 13.0f, 0.0f };
     DotButton ag { DotButton::Icon::ag, "AG" }; ActionPill regenerate { "REGENERATE", 13.0f, 2.0f }; ClipPanel panel; NoteWheel wheel; juce::OwnedArray<CardView> cards; Toast toast;
-    ParamKnob output { "OUTPUT", 21, 4, true, 46, 11, 1.8f, Weight::SemiBold }, mix { "MIX", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, clip { "CLIP", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, synth { "SYNTH", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, noise { "NOISE", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold },
-        space { "SPACE", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, motion { "MOTION", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, tone { "TONE", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, intensity { "INTENSITY", 80, 8, false, 135, 15, 3.2f }, density { "DENSITY", 80, 8, false, 135, 15, 3.2f };
+    ParamKnob output { "OUTPUT", 21, 4, true, 46, 11, 1.8f, Weight::SemiBold }, drive { "DRIVE", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, filter { "FILTER", 21, 4, true, 46, 11, 1.8f, Weight::SemiBold }, phaser { "PHASER", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold },
+        chorus { "CHORUS", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, reverb { "REVERB", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, delay { "DELAY", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, time { "TIME", 21, 4, false, 46, 11, 1.8f, Weight::SemiBold }, intensity { "INTENSITY", 80, 8, false, 135, 15, 3.2f }, density { "DENSITY", 80, 8, false, 135, 15, 3.2f };
 
 private:
     template <typename C> void place (C& c, juce::Rectangle<int> r) { addAndMakeVisible (c); c.setBounds (r); }
     int target (int x, int y) const { return panel.replaceTarget (juce::Point<int> (x, y) - panel.getPosition()); }
     int index (const char* id) const { return juce::roundToInt (proc.apvts.getRawParameterValue (id)->load()); }
     void choose (const char* id, int i) { auto* p = proc.apvts.getParameter (id); p->beginChangeGesture(); p->setValueNotifyingHost (p->convertTo0to1 ((float) i)); p->endChangeGesture(); refresh(); }
-    void knob (ParamKnob& k, const char* id, float x, float y)
+    void knob (ParamKnob& k, const char* id, float x, float y, const char* tip)
     {
-        addAndMakeVisible (k); k.placeAt (x, y); auto* p = proc.apvts.getParameter (id); sliders.add (new juce::SliderParameterAttachment (*p, k.slider)); k.slider.setDoubleClickReturnValue (true, p->convertFrom0to1 (p->getDefaultValue()), juce::ModifierKeys::altModifier); k.slider.setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        addAndMakeVisible (k); k.slider.setTooltip (tip); k.placeAt (x, y); auto* p = proc.apvts.getParameter (id); sliders.add (new juce::SliderParameterAttachment (*p, k.slider)); k.slider.setDoubleClickReturnValue (true, p->convertFrom0to1 (p->getDefaultValue()), juce::ModifierKeys::altModifier); k.slider.setMouseCursor (juce::MouseCursor::PointingHandCursor);
         k.slider.onDoubleClick = [this, &k, p] { entry.open (juce::Rectangle<int> (84, 28).withCentre (k.getKnobCentre().toInt()), p->getCurrentValueAsText(), [p] (const juce::String& t) { if (t.trim().isEmpty()) return; p->beginChangeGesture(); p->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, p->getValueForText (t))); p->endChangeGesture(); }); };
     }
 

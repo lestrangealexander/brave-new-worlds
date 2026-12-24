@@ -17,10 +17,10 @@ int main (int argc, char** argv)
     while (juce::Time::getMillisecondCounterHiRes() - t0 < seconds * 1000.0)
     {
         ++did; const int card = proc->session().page[(size_t) proc->mode()] * 6 + rng.nextInt (6);
-        switch (rng.nextInt (18))
+        switch (rng.nextInt (21))
         {
             case 0: proc->addClip (chord(), fs, "Clip", rng.nextBool() ? -1 : rng.nextInt (7)); break;
-            case 1: if (proc->session().clips.size() > 2) proc->removeClip (rng.nextInt ((int) proc->session().clips.size())); break;
+            case 1: if (proc->session().clips.size() > 2 || rng.nextInt (4) == 0) proc->removeClip (rng.nextInt (juce::jmax (1, (int) proc->session().clips.size()))); break;
             case 2: proc->toggleNote (0, rng.nextInt (12)); break;
             case 3: proc->moveDivider (rng.nextInt (5), rng.nextDouble() * proc->totalBeats()); break;
             case 4: proc->regenerate(); break;
@@ -30,7 +30,7 @@ int main (int argc, char** argv)
             case 9: proc->setCardGain (card, rng.nextFloat() * 20.0f - 14.0f); break;
             case 10: case 11: case 12: proc->togglePlay (card); break;
             case 13: proc->stopPlaying(); break;
-            case 14: { const char* ids[] = { ParamIDs::intensity, ParamIDs::density, ParamIDs::clip, ParamIDs::synth, ParamIDs::noise, ParamIDs::space, ParamIDs::motion, ParamIDs::tone, ParamIDs::mix, ParamIDs::output, ParamIDs::autoGain, ParamIDs::bypass }; knob (ids[rng.nextInt (12)], rng.nextFloat()); break; }
+            case 14: case 18: case 19: case 20: { const char* ids[] = { ParamIDs::intensity, ParamIDs::density, ParamIDs::drive, ParamIDs::filter, ParamIDs::phaser, ParamIDs::chorus, ParamIDs::reverb, ParamIDs::delay, ParamIDs::delayTime, ParamIDs::output, ParamIDs::autoGain, ParamIDs::bypass }; knob (ids[rng.nextInt (12)], rng.nextFloat()); break; }
             case 15: if (rng.nextInt (3) == 0) knob (ParamIDs::mode, (float) rng.nextInt (2)); break;
             case 16: if (proc->isCapturing()) proc->finishCapture(); else proc->startCapture(); break;
             case 17: if (rng.nextInt (6) == 0) proc->setStateInformation (saved.getData(), (int) saved.getSize()); break;

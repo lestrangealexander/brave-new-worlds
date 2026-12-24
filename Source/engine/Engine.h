@@ -49,8 +49,7 @@ private:
 
     void buildHarmony()
     {
-        // a riser moves through every chord but the last, which is where it lands
-        const size_t use = riser && chords.size() > 1 ? chords.size() - 1 : chords.size(); double sum = 0; for (size_t i = 0; i < use; ++i) sum += chords[i].beats; double at = 0;
+        const size_t use = chords.size(); double sum = 0; for (size_t i = 0; i < use; ++i) sum += chords[i].beats; double at = 0;
         for (size_t i = 0; i < use; ++i)
         {
             Seg g; g.c = &chords[i]; g.a = at * L; at += chords[i].beats / sum; g.b = i + 1 == use ? L : at * L; const auto pcs = pcsOf (g.c->info); const int bass = g.c->info.on[(size_t) g.c->info.bass] ? g.c->info.bass : pcs[0];

@@ -89,58 +89,62 @@ const std::vector<float>& ClipPanel::outlineOf (const ClipAudio& c)
 }
 std::vector<ClipPanel::Spot> ClipPanel::spots() const
 {
-    const auto& c = proc.session().clips; const int n = (int) c.size(), held = proc.heldClips(); std::vector<Spot> s; const float room = held < n ? 200.0f : bw; double sum = 0, at = 0; for (int i = 0; i < held; ++i) sum += c[(size_t) i].len;
-    for (int i = 0; i < n; ++i) { if (i < held) { const double f = c[(size_t) i].len / sum; s.push_back ({ (float) at * room, (float) f * room }); at += f; } else s.push_back ({ room, bw - room }); } return s;
+    std::vector<Spot> s; double sum = 0, at = 0; for (auto& c : proc.session().clips) sum += c.len;
+    for (auto& c : proc.session().clips) { const double f = c.len / sum; s.push_back ({ (float) at * bw, (float) f * bw }); at += f; } return s;
 }
 int ClipPanel::shownClip() const
 {
-    const int n = (int) proc.session().clips.size(); if (n == 0) return -1; const double p = proc.playPosition(); if (p < 0 || n == 1) return juce::jlimit (0, n - 1, proc.session().selected); if (proc.mode() == 0 && p >= 1.0) return n - 1;
-    const int held = proc.heldClips(); double sum = 0, at = 0; for (int i = 0; i < held; ++i) sum += proc.session().clips[(size_t) i].len; for (int i = 0; i < held; ++i) { at += proc.session().clips[(size_t) i].len / sum; if (p < at) return i; } return held - 1;
+    const auto& c = proc.session().clips; const int n = (int) c.size(); if (n == 0) return -1; const double p = proc.playPosition(); if (p < 0) return juce::jlimit (0, n - 1, proc.session().selected);
+    double sum = 0, at = 0; for (auto& k : c) sum += k.len; for (int i = 0; i < n; ++i) { at += c[(size_t) i].len / sum; if (p < at) return i; } return n - 1;
 }
-int ClipPanel::dividerAt (juce::Point<float> p) const { if (p.y < by || p.y > by + bh) return -1; const auto s = spots(); int best = -1; float bd = 8.0f; for (int i = 1; i < proc.heldClips(); ++i) if (const float d = std::abs (p.x - bx - s[(size_t) i].x + 1.0f); d < bd) { bd = d; best = i - 1; } return best; }
+juce::Rectangle<float> ClipPanel::crossOf (int i) const { const auto s = spots()[(size_t) i]; return { bx + s.x + s.w - 20.0f, by + 4.0f, 16.0f, 16.0f }; }
+int ClipPanel::dividerAt (juce::Point<float> p) const { if (p.y < by || p.y > by + bh) return -1; const auto s = spots(); int best = -1; float bd = 8.0f; for (int i = 1; i < (int) s.size(); ++i) if (const float d = std::abs (p.x - bx - s[(size_t) i].x + 1.0f); d < bd) { bd = d; best = i - 1; } return best; }
 int ClipPanel::replaceTarget (juce::Point<int> p) const { const auto s = spots(); if (! juce::Rectangle<float> (bx, by, bw, bh).contains (p.toFloat())) return -1; for (int i = 0; i < (int) s.size(); ++i) if ((float) p.x - bx < s[(size_t) i].x + s[(size_t) i].w) return i; return -1; }
 void ClipPanel::setDropHint (bool a, int r) { if (dropping != (a ? 1 : 0) || dropOn != r) { dropping = a; dropOn = r; repaint(); } }
 
 void ClipPanel::paint (juce::Graphics& g)
 {
     g.setColour (col::white); g.fillRoundedRectangle (getLocalBounds().toFloat(), 14.0f); drawText (g, "CLIP", 14.0f, mid (28.0f, 13.0f), font (Weight::Bold, 13.0f, 2.2f), col::ink, Anchor::Start);
-    const juce::Rectangle<float> area (bx, by, bw, bh); const auto& clips = proc.session().clips; const int n = (int) clips.size(), shown = shownClip(); const auto s = spots(); const double pos = proc.playPosition(); const bool dry = pos >= 0 && proc.dryIsHeard(), riser = proc.mode() == 0;
+    const juce::Rectangle<float> area (bx, by, bw, bh); const auto& clips = proc.session().clips; const int n = (int) clips.size(), shown = shownClip(); const auto s = spots(); 
     { const juce::Graphics::ScopedSaveState save (g); juce::Path clip; clip.addRoundedRectangle (area, 8.0f); g.reduceClipRegion (clip); g.setColour (cream); g.fillRect (area);
       if (n == 0) { if (proc.isCapturing()) { const float l = juce::jlimit (0.0f, 1.0f, 1.0f + juce::Decibels::gainToDecibels (proc.captureLevel(), -60.0f) / 60.0f); g.setColour (col::salmonDk); g.fillRoundedRectangle (area.withSizeKeepingCentre (juce::jmax (6.0f, 200.0f * l), 6.0f), 3.0f); }
                     else { drawText (g, "Drop a chord here", area.getCentreX(), mid (area.getCentreY() - 9.0f, 14.0f), font (Weight::Bold, 14.0f), col::ink); drawText (g, "or press CAPTURE to record one", area.getCentreX(), mid (area.getCentreY() + 11.0f, 12.0f), font (Weight::Medium, 12.0f), col::ink); } }
       for (int i = 0; i < n; ++i)
       {
           const auto& c = clips[(size_t) i]; const float x = bx + s[(size_t) i].x, w = n > 1 ? s[(size_t) i].w - 2.0f : bw; if (n > 1 && i == shown) { g.setColour (col::yellow); g.fillRect (x, by, w, bh); } const auto r = n > 1 ? juce::Rectangle<float> (x, by + 25.0f, w, 56.0f) : area; const auto& o = outlineOf (*c.clip); drawOutline (g, o, r, col::salmonDk, 1.0f);
-          if (dry) { double f = 0; if (! riser) { if (n == 1) f = pos * proc.totalBeats() * 60.0 / proc.bpm() / c.clip->seconds(); else f = (pos * bw - s[(size_t) i].x) / s[(size_t) i].w * juce::jmax (1.0, s[(size_t) i].w / bw * proc.totalBeats() * 60.0 / proc.bpm() / c.clip->seconds()); } else if (i == n - 1) f = (pos - 1.0) * proc.totalBeats() * 60.0 / proc.bpm() / c.clip->seconds(); if (f > 0) drawOutline (g, o, r, col::ink, 1.0f, (float) juce::jmin (1.0, f)); }
           if (n > 1) { auto name = c.chordName(); float size = w < 46 ? 10.5f : 12.0f; if (textWidth (font (Weight::Bold, size), name) > w - 2.0f) { size = 9.5f; if (textWidth (font (Weight::Bold, size), name) > w - 1.0f) name = name.substring (0, name.length() > 1 && (name[1] == '#' || name[1] == 'b') ? 2 : 1) + (name.contains ("m") && ! name.contains ("maj") ? "m" : ""); } drawText (g, name, x + w * 0.5f, mid (by + 13.0f, size), font (Weight::Bold, size), col::ink); }
+          if (i == hover && ! dropping) { const auto o = crossOf (i); g.setColour (overCross ? col::ink : col::ink.withAlpha (0.55f)); g.fillEllipse (o); juce::Path p; const auto q = o.reduced (5.0f); p.startNewSubPath (q.getTopLeft()); p.lineTo (q.getBottomRight()); p.startNewSubPath (q.getTopRight()); p.lineTo (q.getBottomLeft()); g.setColour (col::white); strokeRound (g, p, 1.6f); }
           if (dropping && dropOn == i) { g.setColour (col::ink.withAlpha (0.16f)); g.fillRect (x, by, w, bh); }
       }
-      for (int i = 1; i < proc.heldClips(); ++i) { const float x = bx + s[(size_t) i].x - 1.0f; g.setColour (col::ink.withAlpha (0.55f)); g.fillRect (x - 1.0f, by, 2.0f, bh); g.setColour (col::ink); g.fillRoundedRectangle (x - 4.0f, by + bh - 18.0f, 8.0f, 14.0f, 4.0f); } }
+      for (int i = 1; i < n; ++i) { const float x = bx + s[(size_t) i].x - 1.0f; g.setColour (col::ink.withAlpha (0.55f)); g.fillRect (x - 1.0f, by, 2.0f, bh); g.setColour (col::ink); g.fillRoundedRectangle (x - 4.0f, by + bh - 18.0f, 8.0f, 14.0f, 4.0f); } }
     if (n > 0)
     {
-        const auto& c = clips[(size_t) shown]; const double total = proc.totalBeats(); const double per = proc.beatsPerBar(); const float base = mid (151.0f, 12.0f); const auto f = font (Weight::Medium, 12.0f); juce::String left = c.clip->name, right;
-        if (n == 1) right = lengthText (std::round (c.clip->seconds() * proc.bpm() / 60.0 * 10.0) / 10.0, 1000) + juce::String::fromUTF8 (" \xe2\x86\x92 ") + lengthText (total, per);
-        else { double sum = 0; for (int i = 0; i < proc.heldClips(); ++i) sum += clips[(size_t) i].len; right = "REMOVE"; const auto tail = shown < proc.heldClips() ? ", " + lengthText (c.len / sum * total, per) : juce::String (", landing"); const float room = bw - 64.0f - textWidth (f, tail); while (left.length() > 3 && textWidth (f, left) > room) left = left.dropLastCharacters (left.endsWith (juce::String::fromUTF8 ("\xe2\x80\xa6")) ? 2 : 1).trimEnd() + juce::String::fromUTF8 ("\xe2\x80\xa6"); left << tail; }
-        if (n == 1) { const float room = bw - 10.0f - textWidth (f, right); while (left.length() > 3 && textWidth (f, left) > room) left = left.dropLastCharacters (left.endsWith (juce::String::fromUTF8 ("\xe2\x80\xa6")) ? 2 : 1).trimEnd() + juce::String::fromUTF8 ("\xe2\x80\xa6"); drawText (g, right, bx + bw, base, f, col::ink, Anchor::End); }
-        else { const auto rf = font (Weight::Bold, 10.0f, 1.2f); drawText (g, right, bx + bw, mid (151.0f, 10.0f), rf, col::ink, Anchor::End); g.fillRect (bx + bw - textWidth (rf, right), 157.0f, textWidth (rf, right), 1.0f); } drawText (g, left, bx, base, f, col::ink, Anchor::Start);
+        // what it was, and what it becomes: "Guitar, 1 beat -> 2 bars"
+        const auto& c = clips[(size_t) shown]; const double total = proc.totalBeats(), per = proc.beatsPerBar(); const auto f = font (Weight::Medium, 12.0f), rf = font (Weight::Bold, 10.0f, 1.2f); double sum = 0; for (auto& k : clips) sum += k.len; const auto dots = juce::String::fromUTF8 ("\xe2\x80\xa6");
+        const auto tail = ", " + (n == 1 ? lengthText (std::round (c.clip->seconds() * proc.bpm() / 60.0 * 10.0) / 10.0, 1000) + juce::String::fromUTF8 (" \xe2\x86\x92 ") : juce::String()) + lengthText (c.len / sum * total, per); auto name = c.clip->name; const float room = bw - 62.0f - textWidth (f, tail);
+        while (name.length() > 3 && textWidth (f, name) > room) name = name.dropLastCharacters (name.endsWith (dots) ? 2 : 1).trimEnd() + dots; drawText (g, name + tail, bx, mid (151.0f, 12.0f), f, col::ink, Anchor::Start);
+        const float w = textWidth (rf, "REMOVE"); drawText (g, "REMOVE", bx + bw, mid (151.0f, 10.0f), rf, col::ink, Anchor::End); g.fillRect (bx + bw - w, 157.0f, w, 1.0f);
     }
-    drawText (g, riser ? "LANDS ON" : "MOVES TO", bx, mid (175.0f, 11.0f), font (Weight::Bold, 11.0f, 1.8f), col::ink, Anchor::Start); drawText (g, juce::String (juce::jmax (0, n - 1)) + " of 6", bx + bw, mid (175.0f, 11.0f), font (Weight::SemiBold, 11.0f, 0.4f), col::ink, Anchor::End);
+    drawText (g, "MOVES TO", bx, mid (175.0f, 11.0f), font (Weight::Bold, 11.0f, 1.8f), col::ink, Anchor::Start); drawText (g, juce::String (juce::jmax (0, n - 1)) + " of 6", bx + bw, mid (175.0f, 11.0f), font (Weight::SemiBold, 11.0f, 0.4f), col::ink, Anchor::End);
     const bool full = n >= Session::kMaxClips; const auto r = box().toFloat().reduced (1.0f); if (dropping && dropOn < 0 && ! full) { g.setColour (col::yellow); g.fillRoundedRectangle (r, 7.0f); }
     juce::Path edge; edge.addRoundedRectangle (r, 7.0f); g.setColour (col::salmonDk); if (full) g.strokePath (edge, juce::PathStrokeType (2.0f)); else { const float dash[] = { 5.0f, 4.0f }; juce::Path d; juce::PathStrokeType (2.0f).createDashedStroke (d, edge, dash, 2); g.fillPath (d); }
-    juce::String hint = n == 0 ? "Drop audio here, or click to choose a file" : full ? "All six moves added" : riser ? (n > 1 ? "Lands on " + clips.back().chordName() + ", or drop the next" : "Same chord, or drop the next one") : (n > 1 ? "Drop the next chord" : "Holds this chord, or drop the next");
+    juce::String hint = n == 0 ? "Drop audio here, or click to choose a file" : full ? "All six moves added" : n > 1 ? "Drop the next chord" : "Holds this chord, or drop the next";
     if (proc.isCapturing()) hint = "Play your chord, then press LISTENING"; drawText (g, hint, r.getCentreX(), mid (r.getCentreY(), 12.0f), font (Weight::Medium, 12.0f), col::ink);
 }
 void ClipPanel::mouseMove (const juce::MouseEvent& e)
 {
-    const int n = (int) proc.session().clips.size(); const bool hand = (box().contains (e.getPosition()) && n < Session::kMaxClips) || (n > 1 && (removeArea().contains (e.getPosition()) || replaceTarget (e.getPosition()) >= 0));
-    setMouseCursor (dividerAt (e.position) >= 0 ? juce::MouseCursor::LeftRightResizeCursor : hand ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    const int n = (int) proc.session().clips.size(), over = replaceTarget (e.getPosition()); const bool cross = over >= 0 && crossOf (over).expanded (2.0f).contains (e.position); if (over != hover || cross != overCross) { hover = over; overCross = cross; repaint(); }
+    const bool hand = cross || (box().contains (e.getPosition()) && n < Session::kMaxClips) || (n > 0 && removeArea().contains (e.getPosition())) || (n > 1 && over >= 0);
+    setMouseCursor (! cross && dividerAt (e.position) >= 0 ? juce::MouseCursor::LeftRightResizeCursor : hand ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
 }
+void ClipPanel::mouseExit (const juce::MouseEvent&) { if (hover >= 0) { hover = -1; overCross = false; repaint(); } }
 void ClipPanel::mouseDown (const juce::MouseEvent& e)
 {
-    const int n = (int) proc.session().clips.size(); dragging = dividerAt (e.position); if (dragging >= 0) return; if (const int i = replaceTarget (e.getPosition()); i >= 0) { proc.selectClip (i); return; }
-    if (n > 1 && removeArea().contains (e.getPosition())) proc.removeClip (shownClip()); else if (box().contains (e.getPosition()) && n < Session::kMaxClips && onBrowse != nullptr) onBrowse();
+    dragging = -1; const int n = (int) proc.session().clips.size(), over = replaceTarget (e.getPosition()); if (over >= 0 && crossOf (over).expanded (2.0f).contains (e.position)) { hover = -1; proc.removeClip (over); return; }
+    dragging = dividerAt (e.position); if (dragging >= 0) return; if (over >= 0) { proc.selectClip (over); return; }
+    if (n > 0 && removeArea().contains (e.getPosition())) proc.removeClip (shownClip()); else if (box().contains (e.getPosition()) && n < Session::kMaxClips && onBrowse != nullptr) onBrowse();
 }
-void ClipPanel::mouseDrag (const juce::MouseEvent& e) { if (dragging < 0) return; const float room = proc.heldClips() < (int) proc.session().clips.size() ? 200.0f : bw; proc.moveDivider (dragging, (double) juce::jlimit (0.0f, 1.0f, (e.position.x - bx) / room) * proc.totalBeats()); repaint(); }
+void ClipPanel::mouseDrag (const juce::MouseEvent& e) { if (dragging < 0) return; proc.moveDivider (dragging, (double) juce::jlimit (0.0f, 1.0f, (e.position.x - bx) / bw) * proc.totalBeats()); repaint(); }
 void ClipPanel::mouseUp (const juce::MouseEvent&) { dragging = -1; }
 
 //==============================================================================

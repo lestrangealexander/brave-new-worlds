@@ -4,25 +4,27 @@
 #include "Player.h"
 #include "PresetManager.h"
 #include "RenderFarm.h"
+#include "engine/Fx.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 
 namespace ParamIDs
 {
     // heard straight away, and open to automation
     inline constexpr const char* output = "output";
-    inline constexpr const char* mix = "mix";
+    // the effects after the card
+    inline constexpr const char* drive = "drive";
+    inline constexpr const char* filter = "filter";
+    inline constexpr const char* phaser = "phaser";
+    inline constexpr const char* chorus = "chorus";
+    inline constexpr const char* reverb = "reverb";
+    inline constexpr const char* delay = "delay";
+    inline constexpr const char* delayTime = "delayTime";
     inline constexpr const char* autoGain = "autoGain";
     inline constexpr const char* bypass = "bypass";
     // these re-render the cards, so the host can't automate them
     inline constexpr const char* mode = "mode";
     inline constexpr const char* intensity = "intensity";
     inline constexpr const char* density = "density";
-    inline constexpr const char* clip = "clip";
-    inline constexpr const char* synth = "synth";
-    inline constexpr const char* noise = "noise";
-    inline constexpr const char* space = "space";
-    inline constexpr const char* motion = "motion";
-    inline constexpr const char* tone = "tone";
     inline constexpr const char* bars[2] = { "riserBars", "textureBars" };
     inline constexpr const char* end[2] = { "riserEnd", "textureEnd" };
 }
@@ -67,8 +69,6 @@ public:
     double beatsPerBar() const { return hostBeats.load(); }   // in quarter notes: 6/8 is 3
     double bpm() const { return steadyBpm; }
     double totalBeats() const { return bars() * beatsPerBar(); }
-    /** How many chords share the length: a riser's last chord is only where it lands. */
-    int heldClips() const;
     /** The smallest step a divider moves by, in beats. */
     double lengthStep() const;
 
@@ -96,14 +96,13 @@ public:
     void togglePlay (int card);
     void stopPlaying();
     bool isSounding (int card) const;
-    /** 0..1 through the new sound, then on past 1 while a riser's landing rings; -1 when nothing plays. */
+    /** 0..1 through the bars asked for, then on past 1 while a riser rings out; -1 when nothing plays. */
     double playPosition() const;
-    bool dryIsHeard() const;
     /** True if a play was asked for but the host isn't running audio through the plugin. */
     bool hostIsAsleep() const;
     bool allReady() const;                             // every card on this page is up to date
 
-    /** Writes a card, or the whole stack if it is in one, as a 24-bit WAV. */
+    /** Writes a card, or the whole stack if it is in one, through the effects, as a 24-bit WAV. */
     juce::File exportCard (int card, juce::String& problem);
     static juce::File audioFolder();
     static void setAudioFolder (const juce::File&);
@@ -129,9 +128,9 @@ private:
     void refreshRenders (juce::uint64 content);
     std::shared_ptr<const std::vector<bnw::Chord>> chordsForRender (int mode);
     std::vector<int> partners (int card) const;        // the card itself, or its whole stack
-    /** One mix of a card or stack at the level it will be heard and exported at. */
+    bnw::FxSettings fxSettings (double tempo) const;   // the knobs as they stand; any thread
+    /** One mix of a card or stack at the level it goes into the effects. */
     std::shared_ptr<const bnw::Buf> mixOf (const std::vector<int>& cards, double& fs) const;
-    std::shared_ptr<const bnw::Buf> dryFor (size_t riserLength);
     void startPlaying (int card, bool keepPosition);
     juce::ValueTree sessionTree() const;
     void restoreSession (const juce::ValueTree&);
@@ -163,7 +162,11 @@ private:
     std::atomic<juce::uint32> lastBlockAt { 0 };
     double steadyBpm = 120.0, seenBpm = 120.0;
     int bpmTicks = 0;
-    juce::SmoothedValue<float> active { 1.0f };
+    juce::SmoothedValue<float> active { 1.0f }, level { 1.0f };
+    bnw::Fx fx;
+    std::vector<float> wetL, wetR;                     // one slice of the audition
+    float heard = 0.0f, rise = 0.0f, fall = 0.0f;      // opens on play, and lets the tails down gently on stop
+    static constexpr int kSlice = 512;
 
     // capture
     juce::AudioBuffer<float> tape;

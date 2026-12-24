@@ -23,6 +23,8 @@ jobs:
         os: [macos-15-intel, macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    # a pool with no machine free shouldn't mark the run as failed: publish does that if nothing was built
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 
@@ -80,9 +82,10 @@ jobs:
           set -o pipefail
           cmake -B build-snap -DCMAKE_BUILD_TYPE=Release -DBNW_BUILD_TOOLS=ON -DCMAKE_OSX_ARCHITECTURES="$(uname -m)" \
                 -DBNW_JUCE_PATH="$PWD/build/_deps/juce-src" > snapshot-configure.log 2>&1
-          cmake --build build-snap --target BNWSnapshot BNWStress engine_checks -j 4 2>&1 | tee snapshot-build.log | tail -5
+          cmake --build build-snap --target BNWSnapshot BNWStress engine_checks fx_checks -j 4 2>&1 | tee snapshot-build.log | tail -5
           "build-snap/BNWSnapshot_artefacts/Release/BNWSnapshot" "$PWD/snap" 2>&1 | tee mac-snapshot.log
           "build-snap/BNWStress_artefacts/Release/BNWStress" 40 3 2>&1 | tee mac-stress.log
+          build-snap/fx_checks 2>&1 | tee mac-fx.log
           build-snap/engine_checks 2>&1 | tee mac-engine.log
 
       - name: Collect
@@ -90,7 +93,7 @@ jobs:
         run: |
           mkdir -p out
           cp dist/BraveNewWorlds-*-mac.zip lipo.log out/ 2>/dev/null || true
-          for f in auval pluginval mac-snapshot mac-stress mac-engine; do cp $f.log "out/$f-${{ matrix.os }}.log" 2>/dev/null || true; done
+          for f in auval pluginval mac-snapshot mac-stress mac-fx mac-engine; do cp $f.log "out/$f-${{ matrix.os }}.log" 2>/dev/null || true; done
           for f in snap/*.png; do [ -f "$f" ] && cp "$f" "out/mac-$(basename "$f")"; done; true
 
       - uses: actions/upload-artifact@v4

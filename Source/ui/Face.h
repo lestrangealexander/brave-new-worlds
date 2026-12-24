@@ -64,9 +64,12 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    /** The cross that takes a chord out, shown while the mouse is over it. */
+    juce::Rectangle<float> crossOf (int clip) const;
     /** The chord the wheel shows: whichever is sounding, or the one you picked. */
     int shownClip() const;
 private:
@@ -77,7 +80,7 @@ private:
     static constexpr float bx = 14, by = 50, bw = 248, bh = 86;
     static juce::Rectangle<int> box() { return { 14, 188, 248, 46 }; }
     static juce::Rectangle<int> removeArea() { return { 196, 141, 66, 20 }; }
-    BraveNewWorldsProcessor& proc; std::map<juce::uint64, std::vector<float>> outlines; int dragging = -1, dropping = 0, dropOn = -1;
+    BraveNewWorldsProcessor& proc; std::map<juce::uint64, std::vector<float>> outlines; int dragging = -1, dropping = 0, dropOn = -1, hover = -1; bool overCross = false;
 };
 
 /** The notes heard, around the circle of fifths. Click one to add or remove it. */

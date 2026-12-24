@@ -8,6 +8,8 @@ using namespace bnw;
 namespace
 {
 constexpr double kBars[2][5] = { { 0.5, 1, 2, 4, 8 }, { 2, 4, 8, 16, 32 } };
+constexpr const char* kDelayNames[] = { "1/16", "1/8T", "1/8", "1/4T", "1/8D", "1/4", "1/4D", "1/2" };
+constexpr double kDelayBeats[] = { 0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 0.75, 1.0, 1.5, 2.0 };
 
 struct Hash
 {
@@ -36,22 +38,25 @@ juce::AudioProcessorValueTreeState::ParameterLayout BraveNewWorldsProcessor::lay
     juce::AudioProcessorValueTreeState::ParameterLayout l;
     l.add (std::make_unique<Float> (juce::ParameterID { ParamIDs::output, 1 }, "Output", juce::NormalisableRange<float> (-12.0f, 12.0f, 0.1f), 0.0f, juce::AudioParameterFloatAttributes()
                .withLabel ("dB").withStringFromValueFunction ([] (float v, int) { return (v > 0.04f ? "+" : "") + juce::String (v, 1) + " dB"; }).withValueFromStringFunction ([] (const juce::String& t) { return parseTypedValue (t, false).value_or (0.0f); })));
-    l.add (std::make_unique<Float> (juce::ParameterID { ParamIDs::mix, 1 }, "Mix", juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.7f, juce::AudioParameterFloatAttributes().withStringFromValueFunction (percent).withValueFromStringFunction (fromPercent)));
+    const auto effect = [&] (const char* id, const char* name) { l.add (std::make_unique<Float> (juce::ParameterID { id, 1 }, name, juce::NormalisableRange<float> (0.0f, 1.0f, 0.005f), 0.0f, juce::AudioParameterFloatAttributes().withStringFromValueFunction ([percent] (float v, int n) { return v < 0.0025f ? juce::String ("Off") : percent (v, n); }).withValueFromStringFunction (fromPercent))); };
+    effect (ParamIDs::drive, "Drive");
+    l.add (std::make_unique<Float> (juce::ParameterID { ParamIDs::filter, 1 }, "Filter", juce::NormalisableRange<float> (-1.0f, 1.0f, 0.005f), 0.0f, juce::AudioParameterFloatAttributes()
+               .withStringFromValueFunction ([] (float v, int) { if (std::abs (v) < 0.0025f) return juce::String ("Off"); const double hz = filterHz (v); return (v < 0 ? "LP " : "HP ") + (hz >= 1000.0 ? juce::String (hz / 1000.0, 1) + "k" : juce::String (juce::roundToInt (hz))); })
+               .withValueFromStringFunction ([] (const juce::String& t) { const auto hz = parseTypedValue (t, true, 0.0f).value_or (0.0f); return hz < 10.0f ? 0.0f : filterKnob (hz, t.trimStart().startsWithIgnoreCase ("h")); })));
+    effect (ParamIDs::phaser, "Phaser"); effect (ParamIDs::chorus, "Chorus"); effect (ParamIDs::reverb, "Reverb"); effect (ParamIDs::delay, "Delay");
+    l.add (std::make_unique<Choice> (juce::ParameterID { ParamIDs::delayTime, 1 }, "Delay Time", juce::StringArray (kDelayNames, (int) std::size (kDelayNames)), 4, juce::AudioParameterChoiceAttributes().withValueFromStringFunction ([] (const juce::String& t)
+    {
+        const auto want = t.removeCharacters (" ").toUpperCase().replace (".", "D"); for (int i = 0; i < (int) std::size (kDelayNames); ++i) if (want == kDelayNames[i]) return i; return 4;
+    })));
     l.add (std::make_unique<Bool> (juce::ParameterID { ParamIDs::autoGain, 1 }, "Auto Gain", true));
     l.add (std::make_unique<Bool> (juce::ParameterID { ParamIDs::bypass, 1 }, "Bypass", false));
-    const auto shaping = [&] (const char* id, const char* name, float def, bool toEleven)
+    const auto shaping = [&] (const char* id, const char* name)
     {
-        l.add (std::make_unique<Float> (juce::ParameterID { id, 1 }, name, juce::NormalisableRange<float> (0.0f, 1.0f, 0.005f), def,
-            juce::AudioParameterFloatAttributes().withAutomatable (false).withStringFromValueFunction (toEleven ? std::function<juce::String (float, int)> (eleven) : percent).withValueFromStringFunction (toEleven ? std::function<float (const juce::String&)> (fromEleven) : fromPercent)));
+        l.add (std::make_unique<Float> (juce::ParameterID { id, 1 }, name, juce::NormalisableRange<float> (0.0f, 1.0f, 0.005f), 0.6f,
+            juce::AudioParameterFloatAttributes().withAutomatable (false).withStringFromValueFunction (eleven).withValueFromStringFunction (fromEleven)));
     };
-    shaping (ParamIDs::intensity, "Intensity", 0.6f, true);
-    shaping (ParamIDs::density, "Density", 0.6f, true);
-    shaping (ParamIDs::clip, "Clip", 0.70f, false);
-    shaping (ParamIDs::synth, "Synth", 0.45f, false);
-    shaping (ParamIDs::noise, "Noise", 0.30f, false);
-    shaping (ParamIDs::space, "Space", 0.62f, false);
-    shaping (ParamIDs::motion, "Motion", 0.38f, false);
-    shaping (ParamIDs::tone, "Tone", 0.55f, false);
+    shaping (ParamIDs::intensity, "Intensity");
+    shaping (ParamIDs::density, "Density");
     const auto quiet = juce::AudioParameterChoiceAttributes().withAutomatable (false);
     l.add (std::make_unique<Choice> (juce::ParameterID { ParamIDs::mode, 1 }, "Mode", juce::StringArray { "Riser", "Texture" }, 0, quiet));
     l.add (std::make_unique<Choice> (juce::ParameterID { ParamIDs::bars[0], 1 }, "Riser Bars", juce::StringArray { "1/2", "1", "2", "4", "8" }, 2, quiet));
@@ -93,6 +98,8 @@ void BraveNewWorldsProcessor::prepareToPlay (double sampleRate, int)
     capturing.store (false); tapeUsed.store (0);
     tape.setSize (2, (int) std::ceil ((kMaxClipSeconds + 0.5) * sampleRate)); tape.clear();
     rate.store (sampleRate); player.prepare (sampleRate);
+    fx.prepare (sampleRate); wetL.assign (kSlice, 0.0f); wetR.assign (kSlice, 0.0f); heard = 0.0f; rise = (float) (1.0 / (0.004 * sampleRate)); fall = (float) (1.0 / (0.15 * sampleRate));
+    level.reset (sampleRate, 0.02); level.setCurrentAndTargetValue (knobGain (raw (ParamIDs::output)));
     active.reset (sampleRate, 0.02); active.setCurrentAndTargetValue (raw (ParamIDs::bypass) > 0.5f ? 0.0f : 1.0f);
 }
 
@@ -123,16 +130,34 @@ void BraveNewWorldsProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     }
     // the audition is added on top, faded by BYPASS; it never prints into an offline bounce
     if (isNonRealtime()) return;
-    active.setTargetValue (raw (ParamIDs::bypass) > 0.5f ? 0.0f : 1.0f);
-    const float a = active.skip (n);
-    player.render (buffer, raw (ParamIDs::mix), knobGain (raw (ParamIDs::output)) * a);
+    active.setTargetValue (raw (ParamIDs::bypass) > 0.5f ? 0.0f : 1.0f); level.setTargetValue (knobGain (raw (ParamIDs::output)));
+    const auto knobs = fxSettings (hostBpm.load());
+    for (int at = 0; at < n; at += kSlice)
+    {
+        const int len = juce::jmin (kSlice, n - at); const bool sounding = player.render (wetL.data(), wetR.data(), len);
+        if (! sounding && heard <= 0.0f) { active.skip (len); level.skip (len); continue; }
+        if (! sounding) { std::fill_n (wetL.begin(), len, 0.0f); std::fill_n (wetR.begin(), len, 0.0f); }
+        fx.process (wetL.data(), wetR.data(), len, knobs);
+        auto* l = buffer.getWritePointer (0, at); auto* r = outs > 1 ? buffer.getWritePointer (1, at) : nullptr;
+        for (int i = 0; i < len; ++i)
+        {
+            heard = juce::jlimit (0.0f, 1.0f, heard + (sounding ? rise : -fall)); const float g = active.getNextValue() * level.getNextValue() * heard;
+            if (r != nullptr) { l[i] += g * wetL[(size_t) i]; r[i] += g * wetR[(size_t) i]; } else l[i] += 0.5f * g * (wetL[(size_t) i] + wetR[(size_t) i]);
+        }
+        if (! sounding && heard <= 0.0f) fx.reset();
+    }
+}
+
+FxSettings BraveNewWorldsProcessor::fxSettings (double tempo) const
+{
+    FxSettings f; f.drive = raw (ParamIDs::drive); f.filter = raw (ParamIDs::filter); f.phaser = raw (ParamIDs::phaser); f.chorus = raw (ParamIDs::chorus); f.reverb = raw (ParamIDs::reverb); f.delay = raw (ParamIDs::delay);
+    f.delaySeconds = kDelayBeats[juce::jlimit (0, (int) std::size (kDelayBeats) - 1, juce::roundToInt (raw (ParamIDs::delayTime)))] * 60.0 / tempo; return f;
 }
 
 //============================================================================== the session
 int BraveNewWorldsProcessor::mode() const { return raw (ParamIDs::mode) > 0.5f ? 1 : 0; }
 double BraveNewWorldsProcessor::bars() const { const int m = mode(); return kBars[m][juce::jlimit (0, 4, juce::roundToInt (raw (ParamIDs::bars[m])))]; }
-int BraveNewWorldsProcessor::heldClips() const { const int n = (int) doc.clips.size(); return mode() == 0 && n > 1 ? n - 1 : n; }
-double BraveNewWorldsProcessor::lengthStep() const { return juce::jmin (1.0, totalBeats() / (2.0 * juce::jmax (1, heldClips()))); }
+double BraveNewWorldsProcessor::lengthStep() const { return juce::jmin (1.0, totalBeats() / (2.0 * juce::jmax (1, (int) doc.clips.size()))); }
 
 juce::String BraveNewWorldsProcessor::addClip (const juce::File& file, int replace)
 {
@@ -175,7 +200,7 @@ juce::String BraveNewWorldsProcessor::addClip (Buf b, double fs, const juce::Str
 void BraveNewWorldsProcessor::removeClip (int i)
 {
     if (! juce::isPositiveAndBelow (i, (int) doc.clips.size())) return;
-    if (doc.clips.size() == 1) stopPlaying();
+    if (doc.clips.size() == 1) { stopPlaying(); const juce::ScopedLock hold (resultLock); results = {}; }
     { const juce::ScopedLock hold (docLock); doc.clips.erase (doc.clips.begin() + i); doc.selected = juce::jlimit (0, juce::jmax (0, (int) doc.clips.size() - 1), i - 1); }
     edited();
 }
@@ -188,12 +213,12 @@ void BraveNewWorldsProcessor::toggleNote (int i, int pc)
 }
 void BraveNewWorldsProcessor::moveDivider (int i, double beat)
 {
-    const int held = heldClips(); if (i < 0 || i + 1 >= held) return; const double total = totalBeats(), step = lengthStep(); double sum = 0; for (int k = 0; k < held; ++k) sum += doc.clips[(size_t) k].len;
+    const int held = (int) doc.clips.size(); if (i < 0 || i + 1 >= held) return; const double total = totalBeats(), step = lengthStep(); double sum = 0; for (int k = 0; k < held; ++k) sum += doc.clips[(size_t) k].len;
     std::vector<double> len; for (int k = 0; k < held; ++k) len.push_back (doc.clips[(size_t) k].len / sum * total);
     double a = 0; for (int k = 0; k < i; ++k) a += len[(size_t) k]; const double z = a + len[(size_t) i] + len[(size_t) i + 1]; if (z - a < 2 * step - 1e-6) return;
     const double x = juce::jlimit (a + step, z - step, std::round (beat / step) * step); if (std::abs (x - a - len[(size_t) i]) < 1e-6) return;
     len[(size_t) i] = x - a; len[(size_t) i + 1] = z - x;
-    { const juce::ScopedLock hold (docLock); for (int k = 0; k < held; ++k) doc.clips[(size_t) k].len = len[(size_t) k]; if (held < (int) doc.clips.size()) doc.clips.back().len = total / held; }
+    { const juce::ScopedLock hold (docLock); for (int k = 0; k < held; ++k) doc.clips[(size_t) k].len = len[(size_t) k]; }
     edited();
 }
 
@@ -225,7 +250,7 @@ juce::uint64 BraveNewWorldsProcessor::contentKey (int m) const
 {
     if (doc.clips.empty()) return 0;
     Hash h; h.add ((juce::uint64) m); h.add ((double) raw (m == 0 ? ParamIDs::intensity : ParamIDs::density));
-    for (auto* id : { ParamIDs::clip, ParamIDs::synth, ParamIDs::noise, ParamIDs::space, ParamIDs::motion, ParamIDs::tone, ParamIDs::bars[m], ParamIDs::end[m] }) h.add ((double) raw (id));
+    for (auto* id : { ParamIDs::bars[m], ParamIDs::end[m] }) h.add ((double) raw (id));
     h.add (steadyBpm); h.add (hostBeats.load()); h.add (rate.load());
     double sum = 0; for (auto& c : doc.clips) sum += c.len;
     for (auto& c : doc.clips) { h.add (c.clip->id); juce::uint64 mask = 0; for (size_t p = 0; p < 12; ++p) if (c.on[p]) mask |= 1ull << p; h.add (mask); h.add (c.len / sum); }
@@ -236,8 +261,8 @@ juce::uint64 BraveNewWorldsProcessor::cardKey (int m, int r, juce::uint64 conten
 Settings BraveNewWorldsProcessor::settingsFor (int m, int r) const
 {
     Settings s; s.mode = m == 0 ? Mode::riser : Mode::texture; s.recipe = r; s.seed = doc.cards[(size_t) m][(size_t) r].seed; s.fs = rate.load() > 0 ? rate.load() : 48000.0; s.bpm = steadyBpm; s.beatsPerBar = hostBeats.load();
-    s.bars = kBars[m][juce::jlimit (0, 4, juce::roundToInt (raw (ParamIDs::bars[m])))]; s.amount = raw (m == 0 ? ParamIDs::intensity : ParamIDs::density); s.clip = raw (ParamIDs::clip); s.synth = raw (ParamIDs::synth); s.noise = raw (ParamIDs::noise);
-    s.space = raw (ParamIDs::space); s.motion = raw (ParamIDs::motion); s.tone = raw (ParamIDs::tone); s.openEnd = raw (ParamIDs::end[m]) > 0.5f; return s;
+    s.bars = kBars[m][juce::jlimit (0, 4, juce::roundToInt (raw (ParamIDs::bars[m])))]; s.amount = raw (m == 0 ? ParamIDs::intensity : ParamIDs::density);
+    s.openEnd = raw (ParamIDs::end[m]) > 0.5f; return s;
 }
 
 std::shared_ptr<const std::vector<Chord>> BraveNewWorldsProcessor::chordsForRender (int)
@@ -298,19 +323,11 @@ std::shared_ptr<const Buf> BraveNewWorldsProcessor::mixOf (const std::vector<int
     const float top = peak (*out); if (top > 0.891f) out->gain (0.891f / top); return out;
 }
 
-std::shared_ptr<const Buf> BraveNewWorldsProcessor::dryFor (size_t riserLength)
-{
-    const auto chords = chordsForRender (mode()); auto out = std::make_shared<Buf>(); if (chords->empty()) return out; const double fs = rate.load() > 0 ? rate.load() : 48000.0;
-    const auto lay = [&] (const Buf& b, size_t at, size_t len) { len = juce::jmin (len, b.size()); if (out->size() < at + len) { out->l.resize (at + len, 0.0f); out->r.resize (at + len, 0.0f); } const auto f = juce::jmax ((size_t) 1, juce::jmin (len / 2, (size_t) (0.006 * fs))); for (size_t i = 0; i < len; ++i) { const float g = juce::jmin (1.0f, (float) (i + 1) / (float) juce::jmin (f, (size_t) (0.001 * fs) + 1), (float) (len - i) / (float) f); out->l[at + i] += g * b.l[i]; out->r[at + i] += g * b.r[i]; } };
-    if (mode() == 0) { lay (chords->back().clip, riserLength, chords->back().clip.size()); return out; } // the landing
-    double sum = 0; for (auto& c : *chords) sum += c.beats; const double total = totalBeats() * 60.0 / steadyBpm * fs; double at = 0; for (auto& c : *chords) { const double len = c.beats / sum * total; lay (c.clip, (size_t) at, (size_t) len); at += len; } return out;
-}
-
 void BraveNewWorldsProcessor::startPlaying (int card, bool keep)
 {
-    double fs = 0; auto wet = mixOf (partners (card), fs); if (wet->size() == 0 || std::abs (fs - rate.load()) > 0.5) return;
-    auto set = std::make_unique<PlaySet>(); const auto body = (size_t) std::llround (totalBeats() * 60.0 / steadyBpm * fs); set->dry = dryFor (juce::jmin (body, wet->size())); set->loop = mode() == 1 && raw (ParamIDs::end[1]) < 0.5f; set->length = mode() == 0 ? juce::jmax (wet->size(), set->dry->size()) : wet->size(); set->wet = std::move (wet); set->keepPosition = keep;
-    playingCard = card; playingMode = mode(); playingLength = juce::jmin (body, set->wet->size()); if (! keep) askedToPlayAt = juce::Time::getMillisecondCounterHiRes(); lastAg = raw (ParamIDs::autoGain); player.play (std::move (set)); changed();
+    double fs = 0; auto sound = mixOf (partners (card), fs); if (sound->size() == 0 || std::abs (fs - rate.load()) > 0.5) return;
+    auto set = std::make_unique<PlaySet>(); const auto body = (size_t) std::llround (totalBeats() * 60.0 / steadyBpm * fs); set->sound = std::move (sound); set->keepPosition = keep;
+    playingCard = card; playingMode = mode(); playingLength = juce::jmin (body, set->sound->size()); if (! keep) askedToPlayAt = juce::Time::getMillisecondCounterHiRes(); lastAg = raw (ParamIDs::autoGain); player.play (std::move (set)); changed();
 }
 void BraveNewWorldsProcessor::togglePlay (int card) { if (isSounding (card)) stopPlaying(); else if (cardAudio (card) != nullptr) startPlaying (card, false); }
 void BraveNewWorldsProcessor::stopPlaying() { player.stop(); playingCard = -1; changed(); }
@@ -320,7 +337,6 @@ bool BraveNewWorldsProcessor::isSounding (int card) const
     const auto& c = doc.cards[(size_t) playingMode]; return c[(size_t) playingCard].stacked && c[(size_t) card].stacked;
 }
 double BraveNewWorldsProcessor::playPosition() const { return playingCard < 0 || playingLength == 0 ? -1.0 : (double) player.position() / (double) playingLength; }
-bool BraveNewWorldsProcessor::dryIsHeard() const { return raw (ParamIDs::mix) < 0.995f; }
 bool BraveNewWorldsProcessor::hostIsAsleep() const { return playingCard >= 0 && juce::Time::getMillisecondCounterHiRes() - askedToPlayAt > 600.0 && juce::Time::getMillisecondCounter() - lastBlockAt.load() > 600u; }
 
 //============================================================================== files
@@ -334,16 +350,19 @@ void BraveNewWorldsProcessor::setAudioFolder (const juce::File& f) { juce::Prope
 juce::File BraveNewWorldsProcessor::exportCard (int card, juce::String& problem)
 {
     const auto who = partners (card); for (int i : who) if (cardState (i) != CardState::ready) { problem = "Still rendering, try again in a moment"; return {}; }
-    double fs = 0; const auto mix = mixOf (who, fs); if (mix->size() == 0) { problem = "Nothing to save yet"; return {}; }
+    double fs = 0; const auto dry = mixOf (who, fs); if (dry->size() == 0) { problem = "Nothing to save yet"; return {}; }
     const auto folder = audioFolder(); if (const auto made = folder.createDirectory(); made.failed()) { problem = "Couldn't create " + folder.getFullPathName(); return {}; }
+    // the effects as they stand, with OUTPUT; turned down if they'd clip the file
+    const bool open = raw (ParamIDs::end[mode()]) > 0.5f; Buf mix = applyFx (*dry, fs, fxSettings (steadyBpm), mode() == 1 && ! open, open);
+    float g = knobGain (raw (ParamIDs::output)); if (const float top = peak (mix) * g; top > 0.966f) g *= 0.966f / top;
     juce::StringArray names; for (int i : who) names.add (recipeName (mode() == 0 ? Mode::riser : Mode::texture, i)); if (names.size() > 3) { const int more = names.size() - 3; names.removeRange (3, more); names.add ("and " + juce::String (more) + " more"); }
     juce::StringArray path; for (auto& c : doc.clips) path.add (c.chordName().replace ("#", "sharp").replace ("/", " over ").replace ("?", "")); if (path.size() > 4) { path.removeRange (3, path.size() - 4); path.insert (3, "to"); }
     const double b = bars(); const auto length = b < 1 ? juce::String ("half bar") : juce::String (juce::roundToInt (b)) + (b > 1.5 ? " bars" : " bar");
     const auto file = folder.getNonexistentChildFile (juce::File::createLegalFileName (names.joinIntoString ("+") + (mode() == 0 ? " riser " : " texture ") + path.joinIntoString (" ") + " " + juce::String (juce::roundToInt (steadyBpm)) + "bpm " + length), ".wav", false);
     std::unique_ptr<juce::OutputStream> os = file.createOutputStream(); if (os == nullptr) { problem = "Couldn't write to " + folder.getFullPathName(); return {}; }
     juce::WavAudioFormat wav; auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (fs).withNumChannels (2).withBitsPerSample (24)); if (w == nullptr) { problem = "Couldn't write the WAV"; return {}; }
-    juce::AudioBuffer<float> out (2, (int) mix->size()); const float g = knobGain (raw (ParamIDs::output)), lsb = 1.0f / 8388608.0f; Rng rng (mix->size()); // OUTPUT as you hear it; TPDF dither to 24 bits
-    for (int i = 0; i < out.getNumSamples(); ++i) { out.setSample (0, i, juce::jlimit (-1.0f, 1.0f, mix->l[(size_t) i] * g + (rng.u() - rng.u()) * lsb)); out.setSample (1, i, juce::jlimit (-1.0f, 1.0f, mix->r[(size_t) i] * g + (rng.u() - rng.u()) * lsb)); }
+    juce::AudioBuffer<float> out (2, (int) mix.size()); const float lsb = 1.0f / 8388608.0f; Rng rng (mix.size()); // TPDF dither to 24 bits
+    for (int i = 0; i < out.getNumSamples(); ++i) { out.setSample (0, i, juce::jlimit (-1.0f, 1.0f, mix.l[(size_t) i] * g + (rng.u() - rng.u()) * lsb)); out.setSample (1, i, juce::jlimit (-1.0f, 1.0f, mix.r[(size_t) i] * g + (rng.u() - rng.u()) * lsb)); }
     if (! w->writeFromAudioSampleBuffer (out, 0, out.getNumSamples())) { problem = "Couldn't write the WAV"; return {}; }
     w.reset(); return file;
 }
